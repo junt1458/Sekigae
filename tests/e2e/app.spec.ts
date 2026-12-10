@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { homeArtworkLayout } from '../../src/homeArtworkLayout';
+import titleArtwork from '../../src/titleArtwork.json';
 
 async function expectNoPageScroll(page: Page) {
   const bounds = await page.getByTestId('app-page').evaluate(element => ({
@@ -61,10 +62,21 @@ test('人数・名前・固定席・抽選・回転・保存と復元', async ({
   await expectNoPageScroll(page);
   const viewportSize = page.viewportSize()!;
   const board = homeArtworkLayout(viewportSize.width, viewportSize.height);
-  const title = page.getByTestId('home-title-text');
-  await expect(title).toHaveCSS('color', 'rgb(248, 248, 240)');
-  await expect(title).toHaveCSS('font-weight', '400');
-  await expect(title).toHaveCSS('font-family', /Kazesawa-Bold/);
+  const title = page.getByTestId('home-title-artwork');
+  await expect(title.locator('text')).toHaveCount(0);
+  await expect(title.locator('path')).toHaveCount(3);
+  for (let index = 0; index < titleArtwork.paths.length; index++) {
+    await expect(title.locator('path').nth(index)).toHaveAttribute('d', titleArtwork.paths[index]);
+    await expect(title.locator('path').nth(index)).toHaveAttribute('fill', '#f8f8f0');
+  }
+  const ink = await title.evaluate(element => {
+    const bounds = (element as SVGSVGElement).getBBox();
+    return { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height };
+  });
+  expect(ink.x).toBeGreaterThan(titleArtwork.x);
+  expect(ink.y).toBeGreaterThan(titleArtwork.y);
+  expect(ink.x + ink.width).toBeLessThan(titleArtwork.x + titleArtwork.width);
+  expect(ink.y + ink.height).toBeLessThan(titleArtwork.y + titleArtwork.height);
   expect(await page.evaluate(() => [...document.fonts].some(face =>
     face.family.replace(/["']/g, '') === 'Kazesawa-Bold' && face.status === 'loaded'))).toBe(true);
   const titleFrame = await page.getByTestId('home-blackboard-title').boundingBox();
@@ -149,11 +161,11 @@ test('タイトル書体の読込失敗を標準フォントで隠さず、再�
   await page.route('**/*Kazesawa-Bold*.ttf', route => route.abort());
   await page.goto('/');
   await expect(page.getByText('フォントを読み込めませんでした。', { exact: true })).toBeVisible();
-  await expect(page.getByTestId('home-title-text')).toHaveCount(0);
+  await expect(page.getByTestId('home-title-artwork')).toHaveCount(0);
   await page.unroute('**/*Kazesawa-Bold*.ttf');
   await page.getByRole('button', { name: '再試行', exact: true }).click();
-  await expect(page.getByTestId('home-title-text')).toBeVisible();
-  await expect(page.getByTestId('home-title-text')).toHaveCSS('font-family', /Kazesawa-Bold/);
+  await expect(page.getByTestId('home-title-artwork')).toBeVisible();
+  await expect(page.getByTestId('home-title-artwork').locator('path')).toHaveCount(3);
 });
 
 test('48人の名前一覧だけがスクロールし、完了ボタンは固定される', async ({ page }) => {

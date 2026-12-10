@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import test from 'node:test';
+import artwork from '../src/titleArtwork.json';
+import { homeArtworkLayout } from '../src/homeArtworkLayout';
 
 const font = readFileSync(new URL('../assets/Kazesawa-Bold.ttf', import.meta.url));
 function table(tag: string) {
@@ -15,7 +17,7 @@ function table(tag: string) {
   throw new Error(`Missing TTF table: ${tag}`);
 }
 
-test('旧iOSのタイトル用TTFの内部名とiOS・Webの指定名が一致する', () => {
+test('旧iOSのタイトル用TTFと生成した字形の出典が一致する', () => {
   assert.equal(font.readUInt32BE(0), 0x00010000);
   const names = table('name');
   const strings = names.readUInt16BE(4);
@@ -30,10 +32,26 @@ test('旧iOSのタイトル用TTFの内部名とiOS・Webの指定名が一致�
   assert.ok(postScriptNames.includes('Kazesawa-Bold'));
   const component = readFileSync(new URL('../src/HomeTitle.tsx', import.meta.url), 'utf8');
   const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8');
-  assert.match(component, /fontFamily: 'Kazesawa-Bold'/);
+  assert.equal(artwork.sourceFont, 'Kazesawa-Bold');
+  assert.equal(artwork.sourceSha256, createHash('sha256').update(font).digest('hex'));
+  assert.equal(artwork.text, '席替え');
+  assert.equal(artwork.paths.length, 3);
+  assert.match(component, /<Path\b/);
+  assert.doesNotMatch(component, /<Text\b|lineHeight|numberOfLines/);
   assert.doesNotMatch(component, /fontWeight:/);
   assert.match(app, /'Kazesawa-Bold': require\('\.\.\/assets\/Kazesawa-Bold\.ttf'\)/);
   assert.match(app, /'BokutachinoGothic': require\('\.\.\/assets\/bokutachi\.otf'\)/);
+});
+
+test('字形の表示枠は全サイズで黒板に収まり、テキスト行高に依存しない', () => {
+  assert.ok(artwork.width > 0 && artwork.height > 0 && artwork.unitsPerEm > 0);
+  for (const [width, height] of [[568, 320], [844, 390], [390, 844], [720, 540], [540, 720], [1024, 768]]) {
+    const frame = homeArtworkLayout(width, height);
+    const scale = Math.min(frame.fontSize / artwork.unitsPerEm, frame.width / artwork.width, frame.height / artwork.height);
+    assert.ok(artwork.width * scale <= frame.width);
+    assert.ok(artwork.height * scale <= frame.height);
+    assert.ok(artwork.height * scale > 0);
+  }
 });
 
 test('席・替・えの字形を同梱し、日本語だけ標準書体へ落ちない', () => {

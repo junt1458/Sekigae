@@ -10,5 +10,5 @@ export function homeArtworkLayout(width: number, height: number) {
   const bottom = Math.min(height - 8, offsetY + 378 * scale);
   const board = { left, top, width: Math.max(0, right - left), height: Math.max(0, bottom - top) };
   const fontSize = Math.max(1, Math.min(84, board.height * 0.8, board.width / 3.5));
-  return { ...board, fontSize, lineHeight: fontSize * 1.1 };
+  return { ...board, fontSize };
 }
