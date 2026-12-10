@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import type { ComponentRef } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator, Alert, BackHandler, ImageBackground, Keyboard, KeyboardAvoidingView,
   Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput,
@@ -9,9 +8,6 @@ import { useFonts } from 'expo-font';
 import { useAssets } from 'expo-asset';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { captureRef } from 'react-native-view-shot';
-import * as MediaLibrary from 'expo-media-library';
-import * as Sharing from 'expo-sharing';
 import { createSettings, draw, Gender, Settings, validate } from './model';
 import { deleteData, initializeStorage, loadData, saveData } from './storage';
 import { SeatGrid } from './SeatGrid';
@@ -19,12 +15,14 @@ import { RemotePage } from './RemotePage';
 import { useAdaptiveOrientation } from './useAdaptiveOrientation';
 import { APP_IMAGES, PRELOAD_IMAGES } from './images';
 import { DeviceRegionsProvider, DeviceSafeArea } from './DeviceSafeArea';
+import { ResultExport } from './ResultExport';
+import { HomeVersion } from './HomeVersion';
 
-type Screen = 'home' | 'count' | 'layout' | 'gender' | 'details' | 'names' | 'fixed' | 'result' | 'usage' | 'info';
+type Screen = 'home' | 'count' | 'layout' | 'gender' | 'details' | 'names' | 'fixed' | 'drawing' | 'result' | 'usage' | 'info';
 const titles: Record<Screen, string> = {
   home: '席替え', count: '人数の設定', layout: '席の配置', gender: '男女設定',
   details: '詳細設定', names: '名前の設定', fixed: '席固定の設定',
-  result: '抽選結果', usage: '使い方', info: 'お知らせ',
+  drawing: '抽選中', result: '抽選結果', usage: '使い方', info: 'お知らせ',
 };
 const parents: Partial<Record<Screen, Screen>> = {
   count: 'home', layout: 'count', gender: 'layout', details: 'gender',
@@ -33,16 +31,17 @@ const parents: Partial<Record<Screen, Screen>> = {
 function message(error: unknown) {
   Alert.alert('確認', error instanceof Error ? error.message : '処理に失敗しました。もう一度お試しください。');
 }
+const CompactContext = createContext(false);
 function Button({ title, onPress, disabled = false }: { title: string; onPress: () => void; disabled?: boolean }) {
-  const compact = useWindowDimensions().height < 500;
+  const compact = useContext(CompactContext);
   return <Pressable accessibilityRole="button" disabled={disabled} onPress={() => { Keyboard.dismiss(); onPress(); }}
     style={({ pressed }) => [styles.button, compact && styles.compactButton, (pressed || disabled) && styles.dim]}>
     <Text style={[styles.buttonText, compact && styles.compactButtonText]}>{title}</Text>
   </Pressable>;
 }
-function Toggle({ label, value, onChange }: { label: string; value: boolean; onChange: (v: boolean) => void }) {
+function Toggle({ label, value, onChange, testID }: { label: string; value: boolean; onChange: (v: boolean) => void; testID: string }) {
   return <View style={styles.toggle}><Text style={styles.label}>{label}</Text>
-    <Switch accessibilityLabel={label} value={value} onValueChange={onChange} /></View>;
+    <Switch testID={testID} accessibilityLabel={label} value={value} onValueChange={onChange} /></View>;
 }
 
 export default function App() {
@@ -68,16 +67,21 @@ function Main() {
   const [migrationAttempt, setMigrationAttempt] = useState(0);
   const [migrationError, setMigrationError] = useState<string | null>(null);
   const [migrationNotice, setMigrationNotice] = useState(false);
-  const capture = useRef<ComponentRef<typeof View>>(null);
-  const { width, height } = useWindowDimensions();
+  const window = useWindowDimensions();
+  const [bounds, setBounds] = useState({ width: window.width, height: window.height });
+  const { width, height } = bounds;
+  const [boardSize, setBoardSize] = useState({ width: 1, height: 1 });
+  const [exporting, setExporting] = useState<'save' | 'share' | null>(null);
+  const drawing = screen === 'drawing';
+  const drawingGuard = useRef(false);
   const wide = width >= 700 || width > height;
   const compact = height < 500;
   const back = useCallback(() => {
-    if (busy || initializing) return true;
+    if (busy || initializing || drawing) return true;
     if (selectedSeat !== null) { setSelectedSeat(null); return true; }
     if (parents[screen]) { setScreen(parents[screen]!); return true; }
     return false;
-  }, [screen, selectedSeat, busy, initializing]);
+  }, [screen, selectedSeat, busy, initializing, drawing]);
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', back);
     return () => sub.remove();
@@ -128,8 +132,23 @@ function Main() {
     } catch (error) { message(error); }
   }
   function lottery() {
-    try { setResult(draw(settings)); setScreen('result'); } catch (error) { message(error); }
+    if (drawingGuard.current || busy) return;
+    const error = validate(settings);
+    if (error) { message(new Error(error)); return; }
+    drawingGuard.current = true;
+    setScreen('drawing');
   }
+  useEffect(() => {
+    if (!drawing) return;
+    // Intentional reveal interval requested by the user, not a workaround
+    // for asset loading. Both initial draws and "もう一度" use this path.
+    const timer = setTimeout(() => {
+      try { setResult(draw(settings)); setScreen('result'); }
+      catch (error) { message(error); setScreen('details'); }
+      finally { drawingGuard.current = false; }
+    }, 1000);
+    return () => clearTimeout(timer);
+  }, [drawing, settings]);
   async function restore() {
     await task(async () => {
       const saved = await loadData();
@@ -161,19 +180,6 @@ function Main() {
       Alert.alert('完了', '今回のデータを保存しました。次回は同じ席を避けて抽選します。');
     });
   }
-  async function exportImage(share: boolean) {
-    await task(async () => {
-      if (Platform.OS === 'web') throw new Error('画像の保存・共有はiOS / Androidアプリでご利用ください。');
-      if (share && !(await Sharing.isAvailableAsync())) throw new Error('この端末では共有を利用できません。');
-      if (!share) {
-        const permission = await MediaLibrary.requestPermissionsAsync(true, ['photo']);
-        if (!permission.granted) throw new Error('写真への保存が許可されていません。端末の設定をご確認ください。');
-      }
-      const uri = await captureRef(capture, { format: 'png', quality: 1, result: 'tmpfile' });
-      if (share) await Sharing.shareAsync(uri, { mimeType: 'image/png', dialogTitle: '席替えの結果' });
-      else { await MediaLibrary.saveToLibraryAsync(uri); Alert.alert('完了', '写真に保存しました。'); }
-    });
-  }
   const active = settings.seats.filter(s => s.enabled);
   const menSeats = active.filter(s => s.gender === 'man').length;
   const menCount = settings.people.filter(p => p.gender === 'man').length;
@@ -196,10 +202,15 @@ function Main() {
     <Text style={styles.hint}>保存データを確認しています…</Text>
   </View>;
 
-  return <ImageBackground source={APP_IMAGES.background} resizeMode="cover" fadeDuration={0}
+  return <CompactContext.Provider value={compact}><ImageBackground source={APP_IMAGES.background} resizeMode="cover" fadeDuration={0}
+    onLayout={event => {
+      const { width: w, height: h } = event.nativeEvent.layout;
+      setBounds(current => current.width === w && current.height === h ? current : { width: w, height: h });
+    }}
     imageStyle={styles.backgroundImage} style={styles.background}>
     <StatusBar hidden verticalBarBehaviorIOS="disabled" />
-    <DeviceSafeArea testID="content-safe-area" style={styles.safe}>
+    <DeviceSafeArea testID="content-safe-area" style={styles.safe}
+      edges={screen === 'home' ? ['right', 'left'] : undefined}>
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View testID="app-page" style={[styles.page, compact && styles.compactPage]}>
           {migrationError && <View style={styles.migrationBanner}>
@@ -211,7 +222,6 @@ function Main() {
             <Button title="閉じる" onPress={() => setMigrationNotice(false)} />
           </View>}
           {screen === 'home' ? <>
-            <Text testID="app-version" numberOfLines={1} style={styles.version}>Ver 2.0.0</Text>
             <View style={styles.homeTitle}><Text style={[styles.hero, compact && styles.compactHero]}>席替え</Text></View>
             <View style={styles.homeActions}>
               <Button title="使い方" onPress={() => setScreen('usage')} />
@@ -220,8 +230,8 @@ function Main() {
             </View>
             <View style={styles.delete}><Button title="データ削除" onPress={confirmDelete} disabled={busy} /></View>
           </> : <>
-            <View style={[styles.header, compact && styles.compactHeader]}><Button title="戻る" onPress={back} />
-              <Text accessibilityRole="header" style={[styles.title, compact && styles.compactTitle]}>{titles[screen]}</Text><View style={styles.headerEnd} /></View>
+            <View style={[styles.header, compact && styles.compactHeader]}><Button title="戻る" onPress={back} disabled={drawing} />
+              <Text accessibilityRole="header" onPress={Keyboard.dismiss} style={[styles.title, compact && styles.compactTitle]}>{titles[screen]}</Text><View style={styles.headerEnd} /></View>
             {screen === 'count' && <View style={[styles.center, compact && styles.compactCenter]}>
               <Text style={styles.label}>（合計48人まで）</Text>
               <View style={styles.countRow}>
@@ -234,8 +244,15 @@ function Main() {
               <Button title="前回のデータを読み込む" onPress={() => void restore()} disabled={busy} />
               <Button title="次へ" onPress={nextCount} />
             </View>}
+            {drawing && <View style={styles.center}>
+              <ActivityIndicator size="large" accessibilityLabel="抽選中" />
+              <Text accessibilityLiveRegion="polite" style={styles.title}>抽選中…</Text>
+            </View>}
             {isGrid && <View style={[styles.gridArea, wide && styles.gridWide]}>
-              <View ref={capture} collapsable={false} style={[styles.board, screen === 'result' && styles.resultBoard]}>
+              <View onLayout={event => {
+                const { width: w, height: h } = event.nativeEvent.layout;
+                if (w > 0 && h > 0) setBoardSize(current => current.width === w && current.height === h ? current : { width: w, height: h });
+              }} style={[styles.board, screen === 'result' && styles.resultBoard]}>
                 <SeatGrid settings={settings} mode={gridMode} result={result}
                   onSeat={screen === 'result' ? undefined : tapSeat} />
               </View>
@@ -259,8 +276,8 @@ function Main() {
                 {screen === 'result' && <>
                   <Button title="もう一度" onPress={lottery} disabled={busy} />
                   <Button title="データを保存" onPress={() => void save()} disabled={busy} />
-                  <Button title="写真に保存" onPress={() => void exportImage(false)} disabled={busy} />
-                  <Button title="共有" onPress={() => void exportImage(true)} disabled={busy} />
+                  <Button title="写真に保存" onPress={() => setExporting('save')} disabled={busy} />
+                  <Button title="共有" onPress={() => setExporting('share')} disabled={busy} />
                   <Button title="終了" disabled={busy} onPress={() => Alert.alert('終了', 'データは「データを保存」を押した場合のみ保存されます。終了しますか？', [
                     { text: 'キャンセル', style: 'cancel' }, { text: '終了', onPress: () => setScreen('home') },
                   ])} />
@@ -271,8 +288,8 @@ function Main() {
               <View style={[styles.detailActions, compact && styles.compactDetailActions]}>
                 <Button title="名前の設定" onPress={() => setScreen('names')} />
                 <View style={styles.switches}>
-                  <Toggle label="男女別で色を分ける" value={settings.colored} onChange={colored => setSettings(s => ({ ...s, colored }))} />
-                  <Toggle label="名前を180度回転させる" value={settings.rotated} onChange={rotated => setSettings(s => ({ ...s, rotated }))} />
+                  <Toggle testID="color-switch" label="男女別で色を分ける" value={settings.colored} onChange={colored => setSettings(s => ({ ...s, colored }))} />
+                  <Toggle testID="rotation-switch" label="名前を180度回転させる" value={settings.rotated} onChange={rotated => setSettings(s => ({ ...s, rotated }))} />
                 </View>
                 <Button title="席固定の設定" onPress={() => setScreen('fixed')} />
               </View>
@@ -302,6 +319,9 @@ function Main() {
         </View>
       </KeyboardAvoidingView>
     </DeviceSafeArea>
+    {screen === 'home' && <HomeVersion width={width} height={height} />}
+    {exporting && result && <ResultExport settings={settings} result={result} share={exporting === 'share'}
+      aspectRatio={boardSize.width / boardSize.height} onClose={() => setExporting(null)} />}
     <Modal visible={selectedSeat !== null} transparent animationType="fade" onRequestClose={() => setSelectedSeat(null)}>
       <View style={styles.scrim}><View accessibilityViewIsModal style={styles.dialog}>
         <Text style={styles.label}>固定する人を選択</Text>
@@ -316,7 +336,7 @@ function Main() {
         <Button title="キャンセル" onPress={() => setSelectedSeat(null)} />
       </View></View>
     </Modal>
-  </ImageBackground>;
+  </ImageBackground></CompactContext.Provider>;
 }
 
 const styles = StyleSheet.create({
@@ -324,14 +344,13 @@ const styles = StyleSheet.create({
   backgroundImage: { width: '100%', height: '100%' },
   safe: { flex: 1, minHeight: 0, backgroundColor: 'rgba(255,255,255,0.45)' },
   loading: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  page: { flex: 1, minHeight: 0, padding: 16, width: '100%', maxWidth: 1200, alignSelf: 'center' },
+  page: { flex: 1, minHeight: 0, padding: 8, width: '100%', alignSelf: 'center' },
   compactPage: { padding: 8 },
-  version: { textAlign: 'right', fontFamily: 'Kazesawa', fontSize: 18 },
   homeTitle: { flex: 1, minHeight: 0, justifyContent: 'center', alignItems: 'center' },
   hero: { fontFamily: 'Kazesawa', fontSize: 62, color: '#000' },
   compactHero: { fontSize: 54 },
   homeActions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-around', gap: 12, paddingVertical: 16 },
-  delete: { alignItems: 'flex-end', paddingTop: 24 },
+  delete: { alignItems: 'flex-start', paddingTop: 8, paddingLeft: 16, paddingBottom: 8 },
   button: { minHeight: 44, paddingVertical: 10, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
   buttonText: { fontFamily: 'Bokutachi', color: '#1900ff', fontSize: 21, textAlign: 'center' },
   compactButton: { minHeight: 40, paddingVertical: 6, paddingHorizontal: 8 },

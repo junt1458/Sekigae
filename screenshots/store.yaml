@@ -1,0 +1,52 @@
+# Run only through scripts/store-screenshots.mjs on disposable virtual devices.
+appId: ${APP_ID}
+---
+- launchApp:
+    clearState: true
+- setOrientation: LANDSCAPE_LEFT
+- extendedWaitUntil:
+    visible: スタート
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: 01-home
+- tapOn: スタート
+- tapOn: 男の人数
+- eraseText
+- inputText: "20"
+- tapOn: 女の人数
+- eraseText
+- inputText: "20"
+- tapOn: 人数の設定
+- waitForAnimationToEnd
+- takeScreenshot: 02-count
+- tapOn: 次へ
+- assertVisible: 席の配置
+- waitForAnimationToEnd
+- takeScreenshot: 03-layout
+- tapOn: 次へ
+- assertVisible: 男女設定
+- waitForAnimationToEnd
+- takeScreenshot: 04-gender
+- tapOn: 次へ
+- tapOn: 名前の設定
+- assertVisible: 男1番の名前
+- waitForAnimationToEnd
+- takeScreenshot: 05-names
+- tapOn: 完了
+- tapOn: 席固定の設定
+- tapOn: 1行1列、男の席
+- tapOn: 1番 1番
+- assertNotVisible: 固定する人を選択
+- waitForAnimationToEnd
+- takeScreenshot: 06-fixed
+- tapOn: 完了
+- tapOn:
+    id: color-switch
+- tapOn: 抽選
+- assertVisible: 抽選結果
+- waitForAnimationToEnd
+- takeScreenshot: 07-result
+- tapOn: 写真に保存
+- assertVisible: 保存する画像
+- waitForAnimationToEnd
+- takeScreenshot: 08-save-options

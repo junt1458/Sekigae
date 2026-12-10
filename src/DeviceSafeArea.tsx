@@ -1,14 +1,14 @@
-import { createContext, useContext } from 'react';
+import { createContext, useContext, useState } from 'react';
 import type { PropsWithChildren } from 'react';
 import { Platform, UIManager, useWindowDimensions, View } from 'react-native';
 import type { ViewProps } from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useVerticalBarEdgeIOS } from 'expo-status-bar';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { isRunningInExpoGo } from 'expo';
 import { ReservedRegionsProvider, useReservedRegions } from 'react-native-reserved-regions';
 import { contentInsets, Region } from './contentInsets';
 
-const RegionsContext = createContext<readonly Region[]>([]);
+const RegionsContext = createContext<readonly Region[] | null>(null);
+export function useDeviceRegions() { return useContext(RegionsContext); }
 
 function RegionsBridge({ children }: PropsWithChildren) {
   const regions = useReservedRegions();
@@ -26,15 +26,20 @@ export function DeviceRegionsProvider({ children }: PropsWithChildren) {
   </ReservedRegionsProvider>;
 }
 
-export function DeviceSafeArea({ children, style, ...props }: PropsWithChildren<ViewProps>) {
+export function DeviceSafeArea({ children, style, edges = ['top', 'right', 'bottom', 'left'], ...props }:
+  PropsWithChildren<ViewProps> & { edges?: readonly ('top' | 'right' | 'bottom' | 'left')[] }) {
   const safe = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const regions = useContext(RegionsContext);
-  const rail = useVerticalBarEdgeIOS();
-  const insets = contentInsets(width, height, safe, regions, rail);
-  return <SafeAreaView {...props} edges={['top', 'right', 'bottom', 'left']}
+  const [bounds, setBounds] = useState({ width, height });
+  const insets = contentInsets(bounds.width, bounds.height, safe, regions ?? [], regions !== null);
+  return <View {...props} onLayout={event => {
+    const { width: w, height: h } = event.nativeEvent.layout;
+    setBounds(current => current.width === w && current.height === h ? current : { width: w, height: h });
+    props.onLayout?.(event);
+  }}
     style={[style, {
-      paddingTop: insets.top - safe.top, paddingRight: insets.right - safe.right,
-      paddingBottom: insets.bottom - safe.bottom, paddingLeft: insets.left - safe.left,
-    }]}>{children}</SafeAreaView>;
+      paddingTop: edges.includes('top') ? insets.top : 0, paddingRight: edges.includes('right') ? insets.right : 0,
+      paddingBottom: edges.includes('bottom') ? insets.bottom : 0, paddingLeft: edges.includes('left') ? insets.left : 0,
+    }]}>{children}</View>;
 }

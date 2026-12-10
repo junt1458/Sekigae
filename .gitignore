@@ -9,6 +9,7 @@ web-build/
 .env*.local
 test-results/
 playwright-report/
+/store-screenshots/
 
 # Local signing credentials — never commit
 /private-signing/

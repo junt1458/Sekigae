@@ -43,6 +43,8 @@ test('人数・名前・固定席・抽選・回転・保存と復元', async ({
   await page.goto('/');
   await expect(page.getByRole('button', { name: 'スタート', exact: true })).toBeVisible();
   await expectNoPageScroll(page);
+  const deleteButton = await page.getByRole('button', { name: 'データ削除', exact: true }).boundingBox();
+  expect(deleteButton!.x + deleteButton!.width / 2).toBeLessThan(page.viewportSize()!.width / 2);
   await page.screenshot({ path: testInfo.outputPath('home.png') });
   await page.getByRole('button', { name: 'スタート', exact: true }).click();
   await page.getByLabel('男の人数').fill('2');
@@ -104,6 +106,68 @@ test('48人の名前一覧だけがスクロールし、完了ボタンは固定
   await page.getByLabel('女24番の名前', { exact: true }).fill('最後の人');
   await expectNoPageScroll(page);
   await expect(page.getByRole('button', { name: '完了', exact: true })).toBeInViewport();
+});
+
+test('ストア撮影の40人構成と色切替の識別子を維持する', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'スタート', exact: true }).click();
+  await page.getByLabel('男の人数').fill('20');
+  await page.getByLabel('女の人数').fill('20');
+  await page.getByRole('heading', { name: '人数の設定', exact: true }).click();
+  await expect(page.getByLabel('女の人数')).not.toBeFocused();
+  await page.getByRole('button', { name: '次へ', exact: true }).click();
+  await expect(page.getByText('40/40', { exact: true })).toBeVisible();
+  await expectNoPageScroll(page);
+  await page.getByRole('button', { name: '次へ', exact: true }).click();
+  await page.getByRole('button', { name: '次へ', exact: true }).click();
+  const color = page.getByTestId('color-switch').getByRole('switch');
+  await expect(color).toBeChecked();
+  await color.click();
+  await expect(color).not.toBeChecked();
+  await page.getByRole('button', { name: '抽選', exact: true }).click();
+  await expect(page.getByRole('heading', { name: '抽選結果', exact: true })).toBeVisible();
+  await expectNoPageScroll(page);
+  await page.getByRole('button', { name: '写真に保存', exact: true }).click();
+  await expect(page.getByTestId('export-preview').locator('path[fill="#0c9ee6"]')).toHaveCount(20);
+  await expect(page.getByTestId('export-preview').locator('path[fill="#e76b76"]')).toHaveCount(20);
+  await page.getByRole('button', { name: '閉じる', exact: true }).click();
+  await page.getByRole('button', { name: '戻る', exact: true }).click();
+  await expect(color).not.toBeChecked();
+  await color.click();
+  await expect(color).toBeChecked();
+  await page.getByRole('button', { name: '抽選', exact: true }).click();
+  await expect(page.getByRole('heading', { name: '抽選中', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '抽選結果', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'もう一度', exact: true }).click();
+  await expect(page.getByRole('heading', { name: '抽選中', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '抽選結果', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '写真に保存', exact: true }).click();
+  await expect(page.getByRole('heading', { name: '保存する画像', exact: true })).toBeVisible();
+  await expect(page.getByTestId('export-preview').getByTestId('seat-artwork')).toHaveCount(48);
+  await page.getByRole('radio', { name: /白黒（枠と名前）/ }).click();
+  const preview = page.getByTestId('export-preview');
+  await expect(preview.getByTestId('monochrome-seat-outline')).toHaveCount(40);
+  await expect(preview.locator('path')).toHaveCount(0);
+  for (const rect of await preview.locator('rect').all()) {
+    expect(await rect.getAttribute('fill')).toBe('#fff');
+  }
+  await page.getByRole('radio', { name: /カラー/ }).click();
+  await expect(preview.getByTestId('monochrome-seat-outline')).toHaveCount(0);
+  await expect(preview.locator('path')).toHaveCount(96);
+  await page.getByRole('radio', { name: /席を中央に寄せる/ }).click();
+  await expect(page.getByTestId('export-preview').getByTestId('seat-artwork')).toHaveCount(40);
+  await page.getByRole('radio', { name: /余白を減らして広げる/ }).click();
+  await expect(page.getByRole('radio', { name: /余白を減らして広げる/ })).toBeChecked();
+  await page.getByRole('button', { name: '閉じる', exact: true }).click();
+  await page.getByRole('button', { name: '共有', exact: true }).click();
+  await expect(page.getByRole('heading', { name: '共有する画像', exact: true })).toBeVisible();
+  await expect(page.getByRole('radio')).toHaveCount(5);
+  for (const control of await page.getByRole('radio').all()) {
+    await expect(control).toBeInViewport();
+  }
+  await expect(page.getByRole('button', { name: 'この画像を共有', exact: true })).toBeInViewport();
+  await expect(page.getByRole('button', { name: '閉じる', exact: true })).toBeInViewport();
+  await page.getByRole('button', { name: '閉じる', exact: true }).click();
 });
 
 test('席の連続切替で他の席や画面サイズは変化しない', async ({ page }) => {

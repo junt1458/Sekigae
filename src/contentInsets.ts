@@ -7,12 +7,11 @@ export type Region = {
 // Reserved region coordinates are relative to the full-screen provider.
 // Avoid camera / system UI occlusions in addition to ordinary safe areas.
 export function contentInsets(width: number, height: number, safe: Insets,
-  regions: readonly Region[], rail: 'leading' | 'trailing' | null = null): Insets {
-  const result = { ...safe };
-  // Duo's vertical rail can be reported before SafeAreaContext catches up
-  // with a fold/rotation. Never lay controls under it during that interval.
-  if (rail === 'leading') result.left = Math.max(result.left, 84);
-  if (rail === 'trailing') result.right = Math.max(result.right, 84);
+  regions: readonly Region[], preciseRegions = false): Insets {
+  // In fullscreen the home indicator / status-bar safe area need not become
+  // content padding. When native occlusion geometry is available, use that
+  // geometry alone; don't combine stale symmetric safe areas with camera bounds.
+  const result = preciseRegions ? { top: 0, right: 0, bottom: 0, left: 0 } : { ...safe, bottom: 0 };
   for (const { kind, frame } of regions) {
     if (kind !== 'occlusion' || frame.width <= 0 || frame.height <= 0) continue;
     const left = Math.max(0, frame.x), right = Math.min(width, frame.x + frame.width);

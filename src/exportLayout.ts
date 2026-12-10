@@ -1,0 +1,28 @@
+import { COLUMNS, ROWS, Seat } from './model';
+
+export type ExportMode = 'screen' | 'center' | 'stretch';
+export const EXPORT_MODES: { mode: ExportMode; title: string }[] = [
+  { mode: 'screen', title: '結果画面と同じ配置' },
+  { mode: 'center', title: '席を中央に寄せる' },
+  { mode: 'stretch', title: '余白を減らして広げる' },
+];
+
+export function exportLayout(seats: readonly Seat[], mode: ExportMode, width: number, height: number) {
+  const enabled = seats.flatMap((seat, index) => seat.enabled ? [index] : []);
+  const rows = enabled.map(index => index % ROWS), columns = enabled.map(index => Math.floor(index / ROWS));
+  const minRow = mode === 'screen' || !rows.length ? 0 : Math.min(...rows);
+  const maxRow = mode === 'screen' || !rows.length ? ROWS - 1 : Math.max(...rows);
+  const minColumn = mode === 'screen' || !columns.length ? 0 : Math.min(...columns);
+  const maxColumn = mode === 'screen' || !columns.length ? COLUMNS - 1 : Math.max(...columns);
+  // Center retains the seat proportions from the full result grid; stretch
+  // fills the same output canvas. Interior gaps/disabled seats are preserved.
+  const naturalWidth = width * (maxColumn - minColumn + 1) / COLUMNS;
+  const naturalHeight = height * (maxRow - minRow + 1) / ROWS;
+  const scale = Math.min(width / naturalWidth, height / naturalHeight);
+  return {
+    rows: Array.from({ length: maxRow - minRow + 1 }, (_, i) => minRow + i),
+    columns: Array.from({ length: maxColumn - minColumn + 1 }, (_, i) => minColumn + i),
+    width: mode === 'center' ? naturalWidth * scale : width,
+    height: mode === 'center' ? naturalHeight * scale : height,
+  };
+}

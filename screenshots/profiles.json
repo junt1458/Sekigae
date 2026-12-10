@@ -1,0 +1,57 @@
+{
+  "checkedOn": "2026-12-10",
+  "sources": [
+    "https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications/",
+    "https://support.google.com/googleplay/android-developer/answer/9866151?hl=ja"
+  ],
+  "profiles": [
+    {
+      "id": "iphone-medium",
+      "os": "ios",
+      "width": 2622,
+      "height": 1206,
+      "deviceType": "iPhone 16 Pro",
+      "purpose": "Dynamic Island medium 必須枠"
+    },
+    {
+      "id": "iphone-large",
+      "os": "ios",
+      "width": 2868,
+      "height": 1320,
+      "deviceType": "iPhone 16 Pro Max",
+      "purpose": "Dynamic Island large / Face ID large の提出枠"
+    },
+    {
+      "id": "ipad-13",
+      "os": "ios",
+      "width": 2752,
+      "height": 2064,
+      "deviceType": "iPad Pro 13-inch (M4)",
+      "purpose": "iPad対応アプリの13インチ必須枠"
+    },
+    {
+      "id": "android-phone",
+      "os": "android",
+      "width": 1920,
+      "height": 1080,
+      "density": 360,
+      "purpose": "スマートフォン / 16:9のおすすめ掲載向け"
+    },
+    {
+      "id": "android-tablet-7",
+      "os": "android",
+      "width": 1920,
+      "height": 1080,
+      "density": 288,
+      "purpose": "7インチタブレット枠（約7.6インチ・短辺600dp）"
+    },
+    {
+      "id": "android-tablet-10",
+      "os": "android",
+      "width": 2560,
+      "height": 1440,
+      "density": 280,
+      "purpose": "10インチタブレット枠（約10.5インチ）"
+    }
+  ]
+}

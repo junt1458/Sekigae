@@ -11,7 +11,7 @@ export const SEAT_COLORS = {
   cross: '#e82100',
 } as const;
 
-type Props = { enabled: boolean; color: 'desk' | 'man' | 'woman' };
+type Props = { enabled: boolean; color: 'desk' | 'man' | 'woman'; monochrome?: boolean };
 
 // Traced from the original 360×480 PNG color boundaries (2px source-space
 // tolerance for the cross), including the small chamfered white corners.
@@ -21,12 +21,17 @@ const CROSS = 'M345 1L355 1L359 5L359 15L191 241L351 457L351 467L347 471L337 471
 // Direct native vector primitives, not SvgUri / SvgXml / <Image>.
 // No asset resolution, file/network reads, decoding or onLoad callback is
 // involved when 48 seats first mount or change color.
-export const SeatArtwork = memo(function SeatArtwork({ enabled, color }: Props) {
+export const SeatArtwork = memo(function SeatArtwork({ enabled, color, monochrome = false }: Props) {
   return <Svg testID="seat-artwork" width="100%" height="100%" viewBox="0 0 360 480" preserveAspectRatio="none"
     pointerEvents="none" accessible={false} style={styles.artwork}>
     <Rect width={360} height={480} fill="#fff" />
-    <Path d={OUTLINE} fill={SEAT_COLORS[enabled ? color : 'desk']} />
-    <Path d={CROSS} fill={SEAT_COLORS.cross} opacity={enabled ? 0 : 1} />
+    {monochrome ? (
+      enabled && <Rect testID="monochrome-seat-outline" x={4} y={4} width={352} height={472}
+        fill="#fff" stroke="#000" strokeWidth={4} />
+    ) : <>
+      <Path d={OUTLINE} fill={SEAT_COLORS[enabled ? color : 'desk']} />
+      <Path d={CROSS} fill={SEAT_COLORS.cross} opacity={enabled ? 0 : 1} />
+    </>}
   </Svg>;
 });
 
