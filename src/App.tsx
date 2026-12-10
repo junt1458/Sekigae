@@ -8,7 +8,7 @@ import { useFonts } from 'expo-font';
 import { useAssets } from 'expo-asset';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { buildSavedData, createSettings, draw, Gender, Settings, validate } from './model';
+import { buildSavedData, createSettings, draw, Gender, nextSeatGender, seatAccepts, Settings, validate } from './model';
 import { deleteData, initializeStorage, loadData, saveData } from './storage';
 import { SeatGrid } from './SeatGrid';
 import { RemotePage } from './RemotePage';
@@ -193,7 +193,7 @@ function Main() {
       if (screen !== 'layout' && (screen !== 'gender' || !seat.enabled)) return current;
       const next = screen === 'layout'
         ? { ...seat, enabled: !seat.enabled, fixed: null }
-        : { ...seat, gender: seat.gender === 'man' ? 'woman' as const : 'man' as const, fixed: null };
+        : { ...seat, gender: nextSeatGender(seat.gender), fixed: null };
       return { ...current, seats: current.seats.map((s, index) => index === i ? next : s) };
     });
   }, [screen]);
@@ -261,9 +261,10 @@ function Main() {
                   <Button title="次へ" onPress={() => active.length === settings.people.length ? setScreen('gender') : message(new Error('使用する席の数と人数があっていません。'))} />
                 </>}
                 {screen === 'gender' && <>
-                  <Text style={styles.label}>男: {menSeats}/{menCount}</Text>
-                  <Text style={styles.label}>女: {active.length - menSeats}/{settings.people.length - menCount}</Text>
-                  <Text style={styles.hint}>タップで男女を切り替えます。</Text>
+                  <Text style={styles.label}>男の指定席: {menSeats}/{menCount}人</Text>
+                  <Text style={styles.label}>女の指定席: {active.filter(s => s.gender === 'woman').length}/{settings.people.length - menCount}人</Text>
+                  <Text style={styles.label}>どちらでも: {active.filter(s => s.gender === 'any').length}席</Text>
+                  <Text style={styles.hint}>男→女→どちらでも、の順に切り替えます。</Text>
                   <Button title="次へ" onPress={() => { const error = validate(settings); if (error) message(new Error(error)); else setScreen('details'); }} />
                 </>}
                 {screen === 'fixed' && <>
@@ -332,9 +333,9 @@ function Main() {
         <Text style={styles.label}>固定する人を選択</Text>
         <ScrollView>
           <Button title="固定を解除" onPress={() => { if (selectedSeat !== null) updateSeat(selectedSeat, { fixed: null }); setSelectedSeat(null); }} />
-          {selectedSeat !== null && settings.people.filter(p => p.gender === settings.seats[selectedSeat].gender).map(p => {
+          {selectedSeat !== null && settings.people.filter(p => seatAccepts(settings.seats[selectedSeat].gender, p.gender)).map(p => {
             const assigned = settings.seats.some((s, i) => i !== selectedSeat && s.fixed === p.id);
-            return <Button key={p.id} title={`${p.number}番 ${p.name}${assigned ? '（他の席に固定済み）' : ''}`} disabled={assigned}
+            return <Button key={p.id} title={`${settings.seats[selectedSeat].gender === 'any' ? `${p.gender === 'man' ? '男' : '女'} ` : ''}${p.number}番 ${p.name}${assigned ? '（他の席に固定済み）' : ''}`} disabled={assigned}
               onPress={() => { updateSeat(selectedSeat, { fixed: p.id }); setSelectedSeat(null); }} />;
           })}
         </ScrollView>

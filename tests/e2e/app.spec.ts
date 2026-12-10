@@ -164,6 +164,34 @@ test('名前入力後、抽選せず保存して明示的に読み込み直せ�
   await expectNoPageScroll(page);
 });
 
+test('男・女・どちらでもを切り替え、混合席へ女性を固定して保存できる', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'スタート', exact: true }).click();
+  await page.getByLabel('男の人数').fill('1');
+  await page.getByLabel('女の人数').fill('1');
+  await page.getByRole('button', { name: '次へ', exact: true }).click();
+  await page.getByRole('button', { name: '次へ', exact: true }).click();
+  await page.getByRole('button', { name: '1行1列、男の席', exact: true }).click();
+  await page.getByRole('button', { name: '1行1列、女の席', exact: true }).click();
+  await expect(page.getByRole('button', { name: '1行1列、どちらでもの席', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '1行1列、どちらでもの席', exact: true }).click();
+  await expect(page.getByRole('button', { name: '1行1列、男の席', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '2行1列、女の席', exact: true }).click();
+  await page.getByRole('button', { name: '次へ', exact: true }).click();
+  await page.getByRole('button', { name: '席固定の設定', exact: true }).click();
+  await page.getByRole('button', { name: '2行1列、どちらでもの席', exact: true }).click();
+  await page.getByRole('button', { name: '女 1番 1番', exact: true }).click();
+  await page.getByRole('button', { name: '完了', exact: true }).click();
+  await page.getByRole('button', { name: '設定を保存', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => {
+    const saved = JSON.parse(localStorage.getItem('sekigae.cross-platform.v1') || 'null');
+    return saved?.version === 2 && saved.settings.seats[1].gender === 'any' && saved.settings.seats[1].fixed === 'woman-1';
+  })).toBe(true);
+  await page.getByRole('button', { name: '抽選', exact: true }).click();
+  await expect(page.getByLabel('2行1列、どちらでもの席、1番、固定', { exact: true })).toBeVisible();
+  await expectNoPageScroll(page);
+});
+
 test('ストア撮影の40人構成と色切替の識別子を維持する', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'スタート', exact: true }).click();

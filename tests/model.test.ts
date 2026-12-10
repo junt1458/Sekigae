@@ -84,7 +84,7 @@ test('保存データを復元でき、破損したデータは拒否する', ()
   const settings = createSettings(10, 10);
   const saved = { version: 1, settings, result: draw(settings) };
   assert.deepEqual(parseSaved(JSON.stringify(saved)), saved);
-  for (const raw of ['{}', 'null', '{', JSON.stringify({ ...saved, version: 2 }),
+  for (const raw of ['{}', 'null', '{', JSON.stringify({ ...saved, version: 99 }),
     JSON.stringify({ ...saved, result: [] }),
     JSON.stringify({ ...saved, settings: { ...settings, seats: [] } }),
     JSON.stringify({ ...saved, settings: { ...settings, people: [null] } })]) {

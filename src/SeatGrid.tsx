@@ -1,6 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { memo, useMemo } from 'react';
-import { COLUMNS, ROWS, Settings } from './model';
+import { COLUMNS, Gender, ROWS, SeatGender, Settings } from './model';
 import { SeatArtwork } from './SeatArtwork';
 
 type Props = {
@@ -15,7 +15,8 @@ type Props = {
 type CellProps = {
   index: number;
   enabled: boolean;
-  gender: 'man' | 'woman';
+  gender: SeatGender;
+  personGender: Gender | undefined;
   fixed: boolean;
   name: string | undefined;
   colored: boolean;
@@ -27,13 +28,13 @@ type CellProps = {
 
 // Primitive props + stable callback: changing one seat does not re-render
 // the other 47 native artwork/text trees.
-const SeatCell = memo(function SeatCell({ index, enabled, gender, fixed, name, colored, monochrome, rotated, mode, onSeat }: CellProps) {
+const SeatCell = memo(function SeatCell({ index, enabled, gender, personGender, fixed, name, colored, monochrome, rotated, mode, onSeat }: CellProps) {
   const row = index % ROWS, col = Math.floor(index / ROWS);
-  const color = colored ? gender : 'desk';
-  const label = enabled ? name ?? (mode === 'fixed' ? '＋' : '') : '';
+  const color = colored ? (gender === 'any' ? personGender ?? 'desk' : gender) : 'desk';
+  const label = enabled ? name ?? (mode === 'gender' && gender === 'any' ? '男女' : mode === 'fixed' ? '＋' : '') : '';
   return <Pressable
     accessibilityRole={onSeat ? 'button' : undefined}
-    accessibilityLabel={`${row + 1}行${col + 1}列、${enabled ? `${gender === 'man' ? '男' : '女'}の席${name ? `、${name}` : ''}${fixed ? '、固定' : ''}` : '席なし'}`}
+    accessibilityLabel={`${row + 1}行${col + 1}列、${enabled ? `${gender === 'any' ? 'どちらでも' : gender === 'man' ? '男' : '女'}の席${name ? `、${name}` : ''}${fixed ? '、固定' : ''}` : '席なし'}`}
     disabled={!onSeat || (mode === 'fixed' && !enabled)}
     onPress={() => onSeat?.(index)}
     style={({ pressed }) => [styles.seat, (col === 1 || col === 3) && styles.aisle, pressed && styles.pressed]}>
@@ -59,6 +60,7 @@ export const SeatGrid = memo(function SeatGrid({ settings, mode, result, onSeat,
           const seat = settings.seats[index];
           const id = mode === 'result' ? result?.[index] : seat.fixed;
           return <SeatCell key={index} index={index} enabled={seat.enabled} gender={seat.gender}
+            personGender={id ? people.get(id)?.gender : undefined}
             fixed={!!seat.fixed} name={id ? people.get(id)?.name : undefined} colored={colored} monochrome={appearance === 'monochrome'}
             rotated={settings.rotated && mode === 'result'} mode={mode} onSeat={onSeat} />;
         })}
