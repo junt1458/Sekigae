@@ -73,7 +73,7 @@ export function ResultExport({ settings, result, share, onClose }: {
             <View ref={capture} collapsable={false} style={[styles.canvas, EXPORT_CANVAS_SIZE]}>
               <View style={{ width: geometry.width, height: geometry.height }}>
                 <SeatGrid settings={settings} mode="result" result={result} rows={geometry.rows} columns={geometry.columns}
-                  appearance={appearance} />
+                  appearance={appearance} minimumNameFontSize={1} />
               </View>
             </View>
           </View>
