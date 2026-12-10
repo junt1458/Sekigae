@@ -1,0 +1,34 @@
+{
+  "expo": {
+    "name": "席替え",
+    "slug": "sekigae",
+    "version": "2.0.0",
+    "orientation": "default",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "net.junki-t.SekigaeApp",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
+    },
+    "android": {
+      "package": "net.junki_t.sekigae"
+    },
+    "plugins": [
+      "expo-font",
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "席替えの結果を写真に保存するために使用します。",
+          "savePhotosPermission": "席替えの結果を写真に保存します。",
+          "granularPermissions": [
+            "photo"
+          ]
+        }
+      ],
+      "expo-sharing"
+    ]
+  }
+}

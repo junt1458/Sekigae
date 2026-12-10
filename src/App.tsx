@@ -1,0 +1,303 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  ActivityIndicator, Alert, BackHandler, ImageBackground, KeyboardAvoidingView,
+  Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput,
+  useWindowDimensions, View,
+} from 'react-native';
+import { useFonts } from 'expo-font';
+import { StatusBar } from 'expo-status-bar';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { captureRef } from 'react-native-view-shot';
+import * as MediaLibrary from 'expo-media-library';
+import * as Sharing from 'expo-sharing';
+import { createSettings, draw, Gender, Settings, validate } from './model';
+import { deleteData, loadData, saveData } from './storage';
+import { SeatGrid } from './SeatGrid';
+
+type Screen = 'home' | 'count' | 'layout' | 'gender' | 'details' | 'names' | 'fixed' | 'result' | 'usage' | 'info';
+const titles: Record<Screen, string> = {
+  home: '席替え', count: '人数の設定', layout: '席の配置', gender: '男女設定',
+  details: '詳細設定', names: '名前の設定', fixed: '席固定の設定',
+  result: '抽選結果', usage: '使い方', info: 'お知らせ',
+};
+const parents: Partial<Record<Screen, Screen>> = {
+  count: 'home', layout: 'count', gender: 'layout', details: 'gender',
+  names: 'details', fixed: 'details', result: 'details', usage: 'home', info: 'home',
+};
+function message(error: unknown) {
+  Alert.alert('確認', error instanceof Error ? error.message : '処理に失敗しました。もう一度お試しください。');
+}
+function Button({ title, onPress, disabled = false }: { title: string; onPress: () => void; disabled?: boolean }) {
+  return <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress}
+    style={({ pressed }) => [styles.button, (pressed || disabled) && styles.dim]}>
+    <Text style={styles.buttonText}>{title}</Text>
+  </Pressable>;
+}
+function Toggle({ label, value, onChange }: { label: string; value: boolean; onChange: (v: boolean) => void }) {
+  return <View style={styles.toggle}><Text style={styles.label}>{label}</Text>
+    <Switch accessibilityLabel={label} value={value} onValueChange={onChange} /></View>;
+}
+
+export default function App() {
+  const [fonts, fontError] = useFonts({
+    Bokutachi: require('../assets/bokutachi.otf'),
+    Kazesawa: require('../assets/Kazesawa-Bold.ttf'),
+  });
+  if (!fonts && !fontError) return <View style={styles.loading}><ActivityIndicator accessibilityLabel="読み込み中" /></View>;
+  return <SafeAreaProvider><Main /></SafeAreaProvider>;
+}
+
+function Main() {
+  const [screen, setScreen] = useState<Screen>('home');
+  const [settings, setSettings] = useState<Settings>(() => createSettings(10, 10));
+  const [men, setMen] = useState('10');
+  const [women, setWomen] = useState('10');
+  const [result, setResult] = useState<(string | null)[] | null>(null);
+  const [selectedSeat, setSelectedSeat] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+  const capture = useRef<View>(null);
+  const { width, height } = useWindowDimensions();
+  const wide = width >= 700;
+  const back = useCallback(() => {
+    if (busy) return true;
+    if (selectedSeat !== null) { setSelectedSeat(null); return true; }
+    if (parents[screen]) { setScreen(parents[screen]!); return true; }
+    return false;
+  }, [screen, selectedSeat, busy]);
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', back);
+    return () => sub.remove();
+  }, [back]);
+
+  async function task(action: () => Promise<void>) {
+    if (busy) return;
+    setBusy(true);
+    try { await action(); } catch (error) { message(error); } finally { setBusy(false); }
+  }
+  function updateSeat(index: number, change: Partial<Settings['seats'][number]>) {
+    setSettings(current => ({
+      ...current, seats: current.seats.map((s, i) => i === index ? { ...s, ...change } : s),
+    }));
+  }
+  function nextCount() {
+    try {
+      if (!/^\d+$/.test(men) || !/^\d+$/.test(women)) throw new Error('人数を半角数字で入力してください。');
+      const m = Number(men), w = Number(women);
+      const next = createSettings(m, w);
+      if (settings.people.filter(p => p.gender === 'man').length !== m ||
+          settings.people.filter(p => p.gender === 'woman').length !== w) {
+        setSettings(next);
+        setResult(null);
+      }
+      setScreen('layout');
+    } catch (error) { message(error); }
+  }
+  function lottery() {
+    try { setResult(draw(settings)); setScreen('result'); } catch (error) { message(error); }
+  }
+  async function restore() {
+    await task(async () => {
+      const saved = await loadData();
+      if (!saved) throw new Error('保存されているデータはありません。');
+      setSettings(saved.settings); setResult(saved.result);
+      setMen(String(saved.settings.people.filter(p => p.gender === 'man').length));
+      setWomen(String(saved.settings.people.filter(p => p.gender === 'woman').length));
+      setScreen('layout');
+    });
+  }
+  function confirmDelete() {
+    Alert.alert('確認', '保存されているデータを削除しますか？', [
+      { text: 'いいえ', style: 'cancel' },
+      { text: 'はい', style: 'destructive', onPress: () => Alert.alert('警告', '削除したデータは復元できません。よろしいですか？', [
+        { text: 'いいえ', style: 'cancel' },
+        { text: '削除', style: 'destructive', onPress: () => void task(async () => {
+          await deleteData(); setSettings(createSettings(10, 10)); setResult(null);
+          setMen('10'); setWomen('10'); Alert.alert('完了', '削除しました。');
+        }) },
+      ]) },
+    ]);
+  }
+  async function save() {
+    await task(async () => {
+      const next = { ...settings, previous: result ? [...result] : settings.previous };
+      await saveData({ version: 1, settings: next, result });
+      setSettings(next);
+      Alert.alert('完了', '今回のデータを保存しました。次回は同じ席を避けて抽選します。');
+    });
+  }
+  async function exportImage(share: boolean) {
+    await task(async () => {
+      if (Platform.OS === 'web') throw new Error('画像の保存・共有はiOS / Androidアプリでご利用ください。');
+      if (share && !(await Sharing.isAvailableAsync())) throw new Error('この端末では共有を利用できません。');
+      if (!share) {
+        const permission = await MediaLibrary.requestPermissionsAsync(true, ['photo']);
+        if (!permission.granted) throw new Error('写真への保存が許可されていません。端末の設定をご確認ください。');
+      }
+      const uri = await captureRef(capture, { format: 'png', quality: 1, result: 'tmpfile' });
+      if (share) await Sharing.shareAsync(uri, { mimeType: 'image/png', dialogTitle: '席替えの結果' });
+      else { await MediaLibrary.saveToLibraryAsync(uri); Alert.alert('完了', '写真に保存しました。'); }
+    });
+  }
+  const active = settings.seats.filter(s => s.enabled);
+  const menSeats = active.filter(s => s.gender === 'man').length;
+  const menCount = settings.people.filter(p => p.gender === 'man').length;
+  const gridMode = screen === 'layout' ? 'layout' : screen === 'gender' ? 'gender' : screen === 'fixed' ? 'fixed' : 'result';
+  const isGrid = ['layout', 'gender', 'fixed', 'result'].includes(screen);
+  function tapSeat(i: number) {
+    const seat = settings.seats[i];
+    if (screen === 'layout') updateSeat(i, { enabled: !seat.enabled, fixed: null });
+    else if (screen === 'gender') {
+      if (seat.enabled) updateSeat(i, { gender: seat.gender === 'man' ? 'woman' : 'man', fixed: null });
+    } else if (screen === 'fixed') setSelectedSeat(i);
+  }
+
+  return <ImageBackground source={require('../assets/background.jpg')} resizeMode="cover" style={styles.background}>
+    <StatusBar hidden />
+    <SafeAreaView style={styles.safe}>
+      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <ScrollView contentContainerStyle={[styles.page, { minHeight: height - 40 }]} keyboardShouldPersistTaps="handled">
+          {screen === 'home' ? <>
+            <Text style={styles.version}>Ver 2.0.0</Text>
+            <View style={styles.homeTitle}><Text style={styles.hero}>席替え</Text></View>
+            <View style={styles.homeActions}>
+              <Button title="使い方" onPress={() => setScreen('usage')} />
+              <Button title="スタート" onPress={() => setScreen('count')} />
+              <Button title="お知らせ" onPress={() => setScreen('info')} />
+            </View>
+            <View style={styles.delete}><Button title="データ削除" onPress={confirmDelete} disabled={busy} /></View>
+          </> : <>
+            <View style={styles.header}><Button title="戻る" onPress={back} />
+              <Text accessibilityRole="header" style={styles.title}>{titles[screen]}</Text><View style={styles.headerEnd} /></View>
+            {screen === 'count' && <View style={styles.center}>
+              <Text style={styles.label}>（合計48人まで）</Text>
+              <View style={styles.countRow}>
+                {([['男', men, setMen], ['女', women, setWomen]] as const).map(([label, value, change]) =>
+                  <View style={styles.countField} key={label}><Text style={styles.countLabel}>{label}:</Text>
+                    <TextInput accessibilityLabel={`${label}の人数`} keyboardType="number-pad" maxLength={2}
+                      selectTextOnFocus value={value} onChangeText={change} style={styles.countInput} />
+                    <Text style={styles.countLabel}>人</Text></View>)}
+              </View>
+              <Button title="前回のデータを読み込む" onPress={() => void restore()} disabled={busy} />
+              <Button title="次へ" onPress={nextCount} />
+            </View>}
+            {isGrid && <View style={[styles.gridArea, wide && styles.gridWide]}>
+              <View ref={capture} collapsable={false} style={[styles.board, { minHeight: wide ? Math.max(248, height - 130) : Math.max(360, height - 300) }, screen === 'result' && styles.resultBoard]}>
+                <SeatGrid settings={settings} mode={gridMode} result={result}
+                  onSeat={screen === 'result' ? undefined : tapSeat} />
+              </View>
+              <View style={[styles.gridControls, wide && styles.sideControls]}>
+                {screen === 'layout' && <>
+                  <Text style={styles.label}>{active.length}/{settings.people.length}</Text>
+                  <Text style={styles.hint}>机をタップして使用する席を選んでください。</Text>
+                  <Button title="次へ" onPress={() => active.length === settings.people.length ? setScreen('gender') : message(new Error('使用する席の数と人数があっていません。'))} />
+                </>}
+                {screen === 'gender' && <>
+                  <Text style={styles.label}>男: {menSeats}/{menCount}</Text>
+                  <Text style={styles.label}>女: {active.length - menSeats}/{settings.people.length - menCount}</Text>
+                  <Text style={styles.hint}>タップで男女を切り替えます。</Text>
+                  <Button title="次へ" onPress={() => { const error = validate(settings); if (error) message(new Error(error)); else setScreen('details'); }} />
+                </>}
+                {screen === 'fixed' && <>
+                  <Text style={styles.hint}>席をタップして固定する人を選んでください。●は固定席です。</Text>
+                  <Button title="すべて解除" onPress={() => setSettings(s => ({ ...s, seats: s.seats.map(seat => ({ ...seat, fixed: null })) }))} />
+                  <Button title="完了" onPress={() => setScreen('details')} />
+                </>}
+                {screen === 'result' && <>
+                  <Button title="もう一度" onPress={lottery} disabled={busy} />
+                  <Button title="データを保存" onPress={() => void save()} disabled={busy} />
+                  <Button title="写真に保存" onPress={() => void exportImage(false)} disabled={busy} />
+                  <Button title="共有" onPress={() => void exportImage(true)} disabled={busy} />
+                  <Button title="終了" disabled={busy} onPress={() => Alert.alert('終了', 'データは「データを保存」を押した場合のみ保存されます。終了しますか？', [
+                    { text: 'キャンセル', style: 'cancel' }, { text: '終了', onPress: () => setScreen('home') },
+                  ])} />
+                </>}
+              </View>
+            </View>}
+            {screen === 'details' && <View style={styles.center}>
+              <View style={styles.detailActions}>
+                <Button title="名前の設定" onPress={() => setScreen('names')} />
+                <View style={styles.switches}>
+                  <Toggle label="男女別で色を分ける" value={settings.colored} onChange={colored => setSettings(s => ({ ...s, colored }))} />
+                  <Toggle label="名前を180度回転させる" value={settings.rotated} onChange={rotated => setSettings(s => ({ ...s, rotated }))} />
+                </View>
+                <Button title="席固定の設定" onPress={() => setScreen('fixed')} />
+              </View>
+              <Button title="抽選" onPress={lottery} />
+            </View>}
+            {screen === 'names' && <View style={styles.names}>
+              {(['man', 'woman'] as Gender[]).map(gender => <View key={gender} style={styles.nameGroup}>
+                <Text style={styles.label}>{gender === 'man' ? '男' : '女'}</Text>
+                {settings.people.filter(p => p.gender === gender).map(person =>
+                  <View key={person.id} style={styles.nameRow}><Text style={styles.number}>{person.number}番</Text>
+                    <TextInput accessibilityLabel={`${gender === 'man' ? '男' : '女'}${person.number}番の名前`}
+                      value={person.name} maxLength={40} style={styles.nameInput}
+                      onChangeText={name => setSettings(s => ({ ...s, people: s.people.map(p => p.id === person.id ? { ...p, name } : p) }))} />
+                  </View>)}
+              </View>)}
+              <Button title="完了" onPress={() => {
+                setSettings(s => ({ ...s, people: s.people.map(p => ({ ...p, name: p.name.trim() || `${p.number}番` })) }));
+                setScreen('details');
+              }} />
+            </View>}
+            {(screen === 'usage' || screen === 'info') && <View style={styles.prose}>
+              <Text style={styles.body}>{screen === 'usage'
+                ? '① 人数を入力します（合計1〜48人）。\n\n② 机をタップして、人数分の席を選びます。\n\n③ 席をタップして男女の配置を設定します。\n\n④ 必要に応じて名前や席固定、色分け、名前の回転を設定します。\n\n⑤「抽選」で席替え。「もう一度」で再抽選できます。\n\n⑥「データを保存」で設定と結果を保存します。「前回のデータを読み込む」で復元できます。前回と同じ席は、可能な限り避けて抽選します（固定席を除く）。\n\n⑦ 結果は写真に保存したり、共有できます。'
+                : '席替え Ver 2.0.0\n\niOS / Android 共通版\n\n従来の背景・机・フォントを引き継いでいます。縦画面・横画面・タブレットの画面サイズに合わせて配置が変わります。\n\n設定はこの端末内に保存されます。旧ネイティブ版のデータの自動移行には対応していません。\n\n旧版のお知らせページには接続せず、この画面はオフラインで表示します。'}</Text>
+            </View>}
+          </>}
+          {busy && <ActivityIndicator accessibilityLabel="処理中" style={styles.spinner} />}
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
+    <Modal visible={selectedSeat !== null} transparent animationType="fade" onRequestClose={() => setSelectedSeat(null)}>
+      <View style={styles.scrim}><View accessibilityViewIsModal style={styles.dialog}>
+        <Text style={styles.label}>固定する人を選択</Text>
+        <ScrollView>
+          <Button title="固定を解除" onPress={() => { if (selectedSeat !== null) updateSeat(selectedSeat, { fixed: null }); setSelectedSeat(null); }} />
+          {selectedSeat !== null && settings.people.filter(p => p.gender === settings.seats[selectedSeat].gender).map(p => {
+            const assigned = settings.seats.some((s, i) => i !== selectedSeat && s.fixed === p.id);
+            return <Button key={p.id} title={`${p.number}番 ${p.name}${assigned ? '（他の席に固定済み）' : ''}`} disabled={assigned}
+              onPress={() => { updateSeat(selectedSeat, { fixed: p.id }); setSelectedSeat(null); }} />;
+          })}
+        </ScrollView>
+        <Button title="キャンセル" onPress={() => setSelectedSeat(null)} />
+      </View></View>
+    </Modal>
+  </ImageBackground>;
+}
+
+const styles = StyleSheet.create({
+  flex: { flex: 1 }, background: { flex: 1 }, safe: { flex: 1, backgroundColor: 'rgba(255,255,255,0.45)' },
+  loading: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  page: { flexGrow: 1, padding: 16, width: '100%', maxWidth: 1200, alignSelf: 'center' },
+  version: { textAlign: 'right', fontFamily: 'Kazesawa', fontSize: 18 },
+  homeTitle: { flex: 1, minHeight: 180, justifyContent: 'center', alignItems: 'center' },
+  hero: { fontFamily: 'Kazesawa', fontSize: 62, color: '#000' },
+  homeActions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-around', gap: 12, paddingVertical: 16 },
+  delete: { alignItems: 'flex-end', paddingTop: 24 },
+  button: { minHeight: 44, paddingVertical: 10, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
+  buttonText: { fontFamily: 'Bokutachi', color: '#1900ff', fontSize: 21, textAlign: 'center' },
+  dim: { opacity: 0.4 }, header: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
+  headerEnd: { width: 64 }, title: { flex: 1, fontFamily: 'Kazesawa', fontSize: 30, textAlign: 'center', color: '#000' },
+  center: { flex: 1, justifyContent: 'space-evenly', alignItems: 'center', gap: 24, paddingVertical: 24 },
+  label: { fontFamily: 'Kazesawa', fontSize: 18, color: '#000', textAlign: 'center', flexShrink: 1 },
+  countRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 32 },
+  countField: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  countLabel: { fontFamily: 'Kazesawa', fontSize: 25 },
+  countInput: { width: 64, backgroundColor: '#fff', borderRadius: 4, borderWidth: 1, borderColor: '#aaa', fontSize: 26, textAlign: 'center', padding: 8, color: '#000' },
+  gridArea: { flex: 1, gap: 12 }, gridWide: { flexDirection: 'row' },
+  board: { flex: 1, minWidth: 0 }, resultBoard: { backgroundColor: '#fff' },
+  gridControls: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  sideControls: { width: 180, flexDirection: 'column', justifyContent: 'space-evenly' },
+  hint: { fontFamily: 'Kazesawa', fontSize: 14, textAlign: 'center', flexShrink: 1 },
+  detailActions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', gap: 24 },
+  switches: { gap: 20 }, toggle: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  names: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 24, paddingBottom: 24 },
+  nameGroup: { flexGrow: 1, flexBasis: 280, gap: 8 }, nameRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  number: { width: 48, fontFamily: 'Kazesawa' },
+  nameInput: { flex: 1, minHeight: 44, borderWidth: 1, borderColor: '#aaa', borderRadius: 4, backgroundColor: '#fff', padding: 10, fontSize: 17, color: '#000' },
+  prose: { padding: 20, backgroundColor: 'rgba(255,255,255,0.85)', borderRadius: 6 },
+  body: { fontSize: 18, lineHeight: 30, color: '#000' }, spinner: { padding: 8 },
+  scrim: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', alignItems: 'center', padding: 24 },
+  dialog: { width: '100%', maxWidth: 480, maxHeight: '85%', padding: 20, backgroundColor: '#fff', borderRadius: 12, gap: 12 },
+});
