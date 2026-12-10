@@ -9,3 +9,12 @@ web-build/
 .env*.local
 test-results/
 playwright-report/
+
+# Local signing credentials — never commit
+/private-signing/
+*.jks
+*.keystore
+/credentials.json
+
+# Old release APK used to verify the signing certificate
+/sekigae.apk
