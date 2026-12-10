@@ -30,6 +30,7 @@
     "react-native": "0.88.2",
     "react-native-reserved-regions": "^0.2.0",
     "react-native-safe-area-context": "~5.11.1",
+    "react-native-svg": "15.16.0",
     "react-native-view-shot": "6.1.1",
     "react-native-web": "^0.21.0",
     "react-native-webview": "14.0.1"

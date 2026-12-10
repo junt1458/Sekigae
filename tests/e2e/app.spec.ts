@@ -126,3 +126,28 @@ test('席の連続切替で他の席や画面サイズは変化しない', async
   expect(await page.evaluate(() => (window as unknown as { seatMutations: string[] }).seatMutations)).toEqual([]);
   await expectNoPageScroll(page);
 });
+
+test('遷移直後の48席はPNGの読み込みに依存せず直接描画される', async ({ page }) => {
+  const seatImageRequests: string[] = [];
+  page.on('request', request => {
+    if (/\/(?:desk|nodesk|man|woman)[.-].*png/.test(request.url())) seatImageRequests.push(request.url());
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'スタート', exact: true }).click();
+  await page.getByRole('button', { name: '次へ', exact: true }).click();
+  await expect(page.getByRole('heading', { name: '席の配置', exact: true })).toBeVisible();
+  await expect(page.getByTestId('seat-artwork')).toHaveCount(48);
+  expect(await page.getByTestId('seat-artwork').first().getAttribute('viewBox')).toBe('0 0 360 480');
+  await expect(page.getByTestId('seat-artwork').locator('image, img')).toHaveCount(0);
+  await page.getByRole('button', { name: '次へ', exact: true }).click();
+  await expect(page.getByTestId('seat-artwork')).toHaveCount(48);
+  await page.getByRole('button', { name: '次へ', exact: true }).click();
+  await page.getByRole('button', { name: '席固定の設定', exact: true }).click();
+  await expect(page.getByTestId('seat-artwork')).toHaveCount(48);
+  await page.getByRole('button', { name: '完了', exact: true }).click();
+  await page.getByRole('button', { name: '抽選', exact: true }).click();
+  await expect(page.getByRole('heading', { name: '抽選結果', exact: true })).toBeVisible();
+  await expect(page.getByTestId('seat-artwork')).toHaveCount(48);
+  expect(seatImageRequests).toEqual([]);
+  await expectNoPageScroll(page);
+});

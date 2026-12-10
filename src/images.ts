@@ -1,8 +1,6 @@
 export const APP_IMAGES = {
   background: require('../assets/background.jpg'),
-  desk: require('../assets/desk.png'),
-  man: require('../assets/man.png'),
-  woman: require('../assets/woman.png'),
-  empty: require('../assets/nodesk.png'),
 };
-export const PRELOAD_IMAGES = Object.values(APP_IMAGES);
+// Seats use direct native vector drawing; only the classroom photo needs an
+// image load. Legacy PNG files remain in assets/ for design comparison.
+export const PRELOAD_IMAGES = [APP_IMAGES.background];

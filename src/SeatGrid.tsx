@@ -1,7 +1,7 @@
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { memo, useMemo } from 'react';
 import { COLUMNS, ROWS, Settings } from './model';
-import { APP_IMAGES as images } from './images';
+import { SeatArtwork } from './SeatArtwork';
 
 type Props = {
   settings: Settings;
@@ -22,10 +22,10 @@ type CellProps = {
 };
 
 // Primitive props + stable callback: changing one seat does not re-render
-// the other 47 native images/text trees.
+// the other 47 native artwork/text trees.
 const SeatCell = memo(function SeatCell({ index, enabled, gender, fixed, name, colored, rotated, mode, onSeat }: CellProps) {
   const row = index % ROWS, col = Math.floor(index / ROWS);
-  const image = !enabled ? images.empty : colored ? images[gender] : images.desk;
+  const color = colored ? gender : 'desk';
   const label = enabled ? name ?? (mode === 'fixed' ? '＋' : '') : '';
   return <Pressable
     accessibilityRole={onSeat ? 'button' : undefined}
@@ -33,12 +33,11 @@ const SeatCell = memo(function SeatCell({ index, enabled, gender, fixed, name, c
     disabled={!onSeat || (mode === 'fixed' && !enabled)}
     onPress={() => onSeat?.(index)}
     style={({ pressed }) => [styles.seat, (col === 1 || col === 3) && styles.aisle, pressed && styles.pressed]}>
-    <View style={styles.image}>
-      <Image source={image} resizeMode="stretch" fadeDuration={0} style={styles.deskImage} />
-      <Text numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.4}
+    <SeatArtwork enabled={enabled} color={color} />
+    {label !== '' && <Text numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.4}
         style={[styles.name, rotated && styles.rotated]}>{label}</Text>
-      {fixed && enabled && <Text style={styles.fixed}>●</Text>}
-    </View>
+    }
+    {fixed && enabled && <Text style={styles.fixed}>●</Text>}
   </Pressable>;
 });
 
@@ -65,10 +64,8 @@ export const SeatGrid = memo(function SeatGrid({ settings, mode, result, onSeat 
 const styles = StyleSheet.create({
   grid: { flex: 1, minHeight: 0, width: '100%', gap: 3, padding: 5 },
   row: { flex: 1, flexDirection: 'row', gap: 4, minHeight: 0 },
-  seat: { flex: 1, minWidth: 0, overflow: 'hidden' },
+  seat: { flex: 1, minWidth: 0, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', padding: 3 },
   aisle: { marginRight: 12 },
-  image: { flex: 1, minHeight: 0, alignItems: 'center', justifyContent: 'center', padding: 3, overflow: 'hidden' },
-  deskImage: { position: 'absolute', width: '100%', height: '100%', top: 0, left: 0 },
   name: { fontFamily: 'Bokutachi', fontSize: 16, color: '#000', textAlign: 'center' },
   fixed: { position: 'absolute', top: 0, right: 2, fontSize: 8, color: '#44311d' },
   front: { textAlign: 'center', fontFamily: 'Kazesawa', fontSize: 17, paddingTop: 3 },
