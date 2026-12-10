@@ -62,14 +62,16 @@ async function expectNoPageScroll(page: Page) {
     expect(position!.x + position!.width).toBeLessThanOrEqual(area.right);
     expect(position!.y).toBeGreaterThanOrEqual(area.top);
   }
-  for (const button of await page.getByTestId('app-page').getByRole('button').all()) {
-    const box = await button.boundingBox();
-    if (box) {
-      expect(box.y).toBeGreaterThanOrEqual(-1);
-      expect(box.y + box.height).toBeLessThanOrEqual(bounds.viewportHeight + 1);
-      if (!/^\d+行\d+列、/.test(await button.getAttribute('aria-label') ?? '')) {
-        expect(box.height).toBeGreaterThanOrEqual(48);
-      }
+  const buttons = await page.getByTestId('app-page').getByRole('button').evaluateAll(elements =>
+    elements.filter(element => element.getClientRects().length > 0).map(element => {
+      const { y, height } = element.getBoundingClientRect();
+      return { y, height, label: element.getAttribute('aria-label') ?? '' };
+    }));
+  for (const box of buttons) {
+    expect(box.y).toBeGreaterThanOrEqual(-1);
+    expect(box.y + box.height).toBeLessThanOrEqual(bounds.viewportHeight + 1);
+    if (!/^\d+行\d+列、/.test(box.label)) {
+      expect(box.height).toBeGreaterThanOrEqual(48);
     }
   }
 }
@@ -138,7 +140,7 @@ test('人数・名前・固定席・抽選・回転・保存と復元', async ({
     .toHaveCSS('font-size', '18px');
   const deleteButton = await page.getByRole('button', { name: 'データ削除', exact: true }).boundingBox();
   expect(deleteButton!.x + deleteButton!.width / 2).toBeLessThan(page.viewportSize()!.width / 2);
-  await page.screenshot({ path: testInfo.outputPath('home.png') });
+  if (!process.env.CI) await page.screenshot({ path: testInfo.outputPath('home.png') });
   await page.getByRole('button', { name: 'スタート', exact: true }).click();
   await page.getByLabel('男の人数').fill('2');
   await page.getByLabel('女の人数').fill('2');
@@ -146,7 +148,7 @@ test('人数・名前・固定席・抽選・回転・保存と復元', async ({
   await page.getByRole('button', { name: '次へ', exact: true }).click();
   await expect(page.getByRole('heading', { name: '席の配置' })).toBeVisible();
   await expectNoPageScroll(page);
-  await page.screenshot({ path: testInfo.outputPath('layout.png') });
+  if (!process.env.CI) await page.screenshot({ path: testInfo.outputPath('layout.png') });
   await expect(page.getByRole('button', { name: /行.*列/ })).toHaveCount(48);
   await page.getByRole('button', { name: '次へ', exact: true }).click();
   await expectNoPageScroll(page);
@@ -163,7 +165,7 @@ test('人数・名前・固定席・抽選・回転・保存と復元', async ({
   await page.getByRole('button', { name: '抽選', exact: true }).click();
   await expect(page.getByRole('heading', { name: '抽選結果' })).toBeVisible();
   await expectNoPageScroll(page);
-  await page.screenshot({ path: testInfo.outputPath('result.png') });
+  if (!process.env.CI) await page.screenshot({ path: testInfo.outputPath('result.png') });
   await expect(page.getByLabel('1行1列、男の席、太郎、固定', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'もう一度', exact: true }).click();
   await expect(page.getByLabel('1行1列、男の席、太郎、固定', { exact: true })).toBeVisible();
@@ -400,9 +402,9 @@ test('ストア撮影の40人構成と色切替の識別子を維持する', asy
   const preview = page.getByTestId('export-preview');
   await expect(preview.getByTestId('monochrome-seat-outline')).toHaveCount(40);
   await expect(preview.locator('path')).toHaveCount(0);
-  for (const rect of await preview.locator('rect').all()) {
-    expect(await rect.getAttribute('fill')).toBe('#fff');
-  }
+  const fills = await preview.locator('rect').evaluateAll(rects => rects.map(rect => rect.getAttribute('fill')));
+  expect(fills.length).toBeGreaterThan(0);
+  expect(fills.every(fill => fill === '#fff')).toBe(true);
   await page.getByRole('radio', { name: /カラー/ }).click();
   await expect(preview.getByTestId('monochrome-seat-outline')).toHaveCount(0);
   await expect(preview.locator('path')).toHaveCount(96);
