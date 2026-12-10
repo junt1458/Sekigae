@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { orientationPolicy } from '../src/orientationPolicy';
+import { foldPosture, orientationPolicy } from '../src/orientationPolicy';
 
 test('細長いスマートフォンは、回転前後とも横表示固定', () => {
   for (const [width, height] of [[390, 844], [375, 667], [320, 568], [540, 1800]]) {
@@ -23,4 +23,23 @@ test('無効なサイズでは固定せず、後続の有効なサイズ通知�
   for (const [width, height] of [[0, 0], [-1, 844], [Infinity, 844], [NaN, 844]]) {
     assert.equal(orientationPolicy(width, height), 'adaptive');
   }
+});
+test('閉じたDuoは内部画面の正方形に近いサイズが残っていても横固定', () => {
+  const posture = foldPosture({ status: 'closed', angle: 0 });
+  assert.equal(posture, 'closed');
+  assert.equal(orientationPolicy(1000, 1100, posture), 'landscape');
+  assert.equal(orientationPolicy(1100, 1000, posture), 'landscape');
+});
+test('開いたDuoは画面サイズ更新の前でも回転固定を解除する', () => {
+  for (const status of ['fullyOpen', 'partiallyOpen']) {
+    const posture = foldPosture({ status, angle: 120 });
+    assert.equal(posture, 'open');
+    assert.equal(orientationPolicy(390, 844, posture), 'adaptive');
+  }
+});
+test('Androidのunknown+ほぼ0度も閉状態、API非対応時は比率へフォールバック', () => {
+  assert.equal(foldPosture({ status: 'unknown', angle: 2 }), 'closed');
+  assert.equal(foldPosture({ status: 'unknown', angle: 120 }), null);
+  assert.equal(foldPosture(null), null);
+  assert.equal(orientationPolicy(390, 844, foldPosture(null)), 'landscape');
 });

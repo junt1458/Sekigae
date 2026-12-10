@@ -13,6 +13,21 @@ async function expectNoPageScroll(page: Page) {
   expect(bounds.scrollHeight).toBeLessThanOrEqual(bounds.height + 1);
   expect(bounds.documentHeight).toBeLessThanOrEqual(bounds.viewportHeight + 1);
   expect(bounds.width).toBeLessThanOrEqual(bounds.viewportWidth + 1);
+  const version = page.getByTestId('app-version');
+  if (await version.count()) {
+    const position = await version.boundingBox();
+    const area = await page.getByTestId('content-safe-area').evaluate(element => {
+      const rect = element.getBoundingClientRect(), style = getComputedStyle(element);
+      return {
+        left: rect.left + parseFloat(style.paddingLeft),
+        right: rect.right - parseFloat(style.paddingRight),
+        top: rect.top + parseFloat(style.paddingTop),
+      };
+    });
+    expect(position!.x).toBeGreaterThanOrEqual(area.left);
+    expect(position!.x + position!.width).toBeLessThanOrEqual(area.right);
+    expect(position!.y).toBeGreaterThanOrEqual(area.top);
+  }
   for (const button of await page.getByTestId('app-page').getByRole('button').all()) {
     const box = await button.boundingBox();
     if (box) {

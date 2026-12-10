@@ -8,7 +8,7 @@ import {
 import { useFonts } from 'expo-font';
 import { useAssets } from 'expo-asset';
 import { StatusBar } from 'expo-status-bar';
-import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { captureRef } from 'react-native-view-shot';
 import * as MediaLibrary from 'expo-media-library';
 import * as Sharing from 'expo-sharing';
@@ -18,6 +18,7 @@ import { SeatGrid } from './SeatGrid';
 import { RemotePage } from './RemotePage';
 import { useAdaptiveOrientation } from './useAdaptiveOrientation';
 import { APP_IMAGES, PRELOAD_IMAGES } from './images';
+import { DeviceRegionsProvider, DeviceSafeArea } from './DeviceSafeArea';
 
 type Screen = 'home' | 'count' | 'layout' | 'gender' | 'details' | 'names' | 'fixed' | 'result' | 'usage' | 'info';
 const titles: Record<Screen, string> = {
@@ -52,7 +53,7 @@ export default function App() {
     Kazesawa: require('../assets/Kazesawa-Bold.ttf'),
   });
   if ((!fonts && !fontError) || (!images && !imageError)) return <View style={styles.loading}><ActivityIndicator accessibilityLabel="読み込み中" /></View>;
-  return <SafeAreaProvider><Main /></SafeAreaProvider>;
+  return <SafeAreaProvider><DeviceRegionsProvider><Main /></DeviceRegionsProvider></SafeAreaProvider>;
 }
 
 function Main() {
@@ -197,8 +198,8 @@ function Main() {
 
   return <ImageBackground source={APP_IMAGES.background} resizeMode="cover" fadeDuration={0}
     imageStyle={styles.backgroundImage} style={styles.background}>
-    <StatusBar hidden />
-    <SafeAreaView style={styles.safe}>
+    <StatusBar hidden verticalBarBehaviorIOS="disabled" />
+    <DeviceSafeArea testID="content-safe-area" style={styles.safe}>
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View testID="app-page" style={[styles.page, compact && styles.compactPage]}>
           {migrationError && <View style={styles.migrationBanner}>
@@ -210,7 +211,7 @@ function Main() {
             <Button title="閉じる" onPress={() => setMigrationNotice(false)} />
           </View>}
           {screen === 'home' ? <>
-            <Text style={styles.version}>Ver 2.0.0</Text>
+            <Text testID="app-version" numberOfLines={1} style={styles.version}>Ver 2.0.0</Text>
             <View style={styles.homeTitle}><Text style={[styles.hero, compact && styles.compactHero]}>席替え</Text></View>
             <View style={styles.homeActions}>
               <Button title="使い方" onPress={() => setScreen('usage')} />
@@ -300,7 +301,7 @@ function Main() {
           {busy && <ActivityIndicator accessibilityLabel="処理中" style={styles.spinner} />}
         </View>
       </KeyboardAvoidingView>
-    </SafeAreaView>
+    </DeviceSafeArea>
     <Modal visible={selectedSeat !== null} transparent animationType="fade" onRequestClose={() => setSelectedSeat(null)}>
       <View style={styles.scrim}><View accessibilityViewIsModal style={styles.dialog}>
         <Text style={styles.label}>固定する人を選択</Text>
