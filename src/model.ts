@@ -13,6 +13,35 @@ export type Settings = {
 };
 export type SavedData = { version: 1; settings: Settings; result: (string | null)[] | null };
 
+export function isValidResult(settings: Settings, result: readonly (string | null)[]): boolean {
+  if (result.length !== settings.seats.length) return false;
+  const people = new Map(settings.people.map(person => [person.id, person]));
+  const assigned = result.filter((id): id is string => id !== null);
+  return assigned.length === people.size && new Set(assigned).size === people.size &&
+    settings.seats.every((seat, index) => {
+      const id = result[index];
+      return seat.enabled ? !!id && people.get(id)?.gender === seat.gender && (!seat.fixed || seat.fixed === id) : id === null;
+    });
+}
+
+export function buildSavedData(settings: Settings, result: (string | null)[] | null): SavedData {
+  const error = validate(settings);
+  if (error) throw new Error(error);
+  const ids = new Set(settings.people.map(person => person.id));
+  // A real result remains history even if a later seat edit makes it unsuitable
+  // for display. Never invent a draw just to save a not-yet-drawn configuration.
+  const previous = result ?? settings.previous;
+  return {
+    version: 1,
+    settings: {
+      ...settings,
+      people: settings.people.map(person => ({ ...person, name: person.name.trim() || `${person.number}番` })),
+      previous: previous.map(id => id !== null && ids.has(id) ? id : null),
+    },
+    result: result && isValidResult(settings, result) ? [...result] : null,
+  };
+}
+
 export function createSettings(men: number, women: number): Settings {
   if (![men, women].every(n => Number.isInteger(n) && n >= 0) || men + women < 1 || men + women > LIMIT) {
     throw new Error('人数は合計1〜48人で入力してください。');

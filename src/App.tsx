@@ -8,7 +8,7 @@ import { useFonts } from 'expo-font';
 import { useAssets } from 'expo-asset';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { createSettings, draw, Gender, Settings, validate } from './model';
+import { buildSavedData, createSettings, draw, Gender, Settings, validate } from './model';
 import { deleteData, initializeStorage, loadData, saveData } from './storage';
 import { SeatGrid } from './SeatGrid';
 import { RemotePage } from './RemotePage';
@@ -174,10 +174,11 @@ function Main() {
   }
   async function save() {
     await task(async () => {
-      const next = { ...settings, previous: result ? [...result] : settings.previous };
-      await saveData({ version: 1, settings: next, result });
-      setSettings(next);
-      Alert.alert('完了', '今回のデータを保存しました。次回は同じ席を避けて抽選します。');
+      const next = buildSavedData(settings, result);
+      await saveData(next);
+      setSettings(next.settings); setResult(next.result);
+      Alert.alert('完了', next.result ? '今回のデータを保存しました。次回は同じ席を避けて抽選します。' :
+        '設定を保存しました。「前回のデータを読み込む」から再開できます。');
     });
   }
   const active = settings.seats.filter(s => s.enabled);
@@ -290,7 +291,10 @@ function Main() {
                 </View>
                 <Button title="席固定の設定" onPress={() => setScreen('fixed')} />
               </View>
-              <Button title="抽選" onPress={lottery} />
+              <View style={styles.footerActions}>
+                <Button title="設定を保存" onPress={() => void save()} disabled={busy} />
+                <Button title="抽選" onPress={lottery} disabled={busy} />
+              </View>
             </View>}
             {screen === 'names' && <View style={styles.flex}>
               <ScrollView style={styles.flex} contentContainerStyle={styles.names} bounces={false}
@@ -305,10 +309,13 @@ function Main() {
                   </View>)}
                 </View>)}
               </ScrollView>
-              <Button title="完了" onPress={() => {
+              <View style={styles.footerActions}>
+              <Button title="設定を保存" onPress={() => void save()} disabled={busy} />
+              <Button title="完了" disabled={busy} onPress={() => {
                 setSettings(s => ({ ...s, people: s.people.map(p => ({ ...p, name: p.name.trim() || `${p.number}番` })) }));
                 setScreen('details');
               }} />
+              </View>
             </View>}
             {(screen === 'usage' || screen === 'info') && <RemotePage key={screen} page={screen} />}
           </>}
@@ -370,6 +377,7 @@ const styles = StyleSheet.create({
   sideControls: { width: 160, flexDirection: 'column', flexWrap: 'nowrap', justifyContent: 'space-evenly', gap: 4 },
   hint: { fontFamily: 'Kazesawa', fontSize: 14, textAlign: 'center', flexShrink: 1 },
   detailActions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', gap: 24 },
+  footerActions: { flexDirection: 'row', justifyContent: 'center', gap: 12 },
   compactDetailActions: { gap: 8 },
   switches: { gap: 20 }, toggle: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   names: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 24, paddingBottom: 24 },

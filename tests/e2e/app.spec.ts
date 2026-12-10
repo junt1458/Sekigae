@@ -138,6 +138,32 @@ test('48人の名前一覧だけがスクロールし、完了ボタンは固定
   await expect(page.getByRole('button', { name: '完了', exact: true })).toBeInViewport();
 });
 
+test('名前入力後、抽選せず保存して明示的に読み込み直せる', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'スタート', exact: true }).click();
+  await page.getByRole('button', { name: '次へ', exact: true }).click();
+  await page.getByRole('button', { name: '次へ', exact: true }).click();
+  await page.getByRole('button', { name: '次へ', exact: true }).click();
+  await page.getByRole('button', { name: '名前の設定', exact: true }).click();
+  await page.getByLabel('男1番の名前', { exact: true }).fill('抽選前の名前');
+  await page.getByRole('button', { name: '設定を保存', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => {
+    const raw = localStorage.getItem('sekigae.cross-platform.v1');
+    if (!raw) return false;
+    const saved = JSON.parse(raw);
+    return saved.result === null && saved.settings.people[0].name === '抽選前の名前' &&
+      saved.settings.previous.every((id: unknown) => id === null);
+  })).toBe(true);
+  await page.reload();
+  await page.getByRole('button', { name: 'スタート', exact: true }).click();
+  await page.getByRole('button', { name: '前回のデータを読み込む', exact: true }).click();
+  await page.getByRole('button', { name: '次へ', exact: true }).click();
+  await page.getByRole('button', { name: '次へ', exact: true }).click();
+  await page.getByRole('button', { name: '名前の設定', exact: true }).click();
+  await expect(page.getByLabel('男1番の名前', { exact: true })).toHaveValue('抽選前の名前');
+  await expectNoPageScroll(page);
+});
+
 test('ストア撮影の40人構成と色切替の識別子を維持する', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'スタート', exact: true }).click();
