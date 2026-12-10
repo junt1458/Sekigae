@@ -22,7 +22,7 @@ export function ResultExport({ settings, result, share, onClose }: {
   const [status, setStatus] = useState('');
   const capture = useRef<ComponentRef<typeof View>>(null);
   const inFlight = useRef(false);
-  const geometry = exportLayout(settings.seats, mode, EXPORT_CANVAS_SIZE.width, EXPORT_CANVAS_SIZE.height);
+  const geometry = exportLayout(settings, mode, EXPORT_CANVAS_SIZE.width, EXPORT_CANVAS_SIZE.height);
   async function save() {
     if (inFlight.current || !size.width || !size.height) return;
     inFlight.current = true; setBusy(true); setStatus('');

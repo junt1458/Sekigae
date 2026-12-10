@@ -8,7 +8,8 @@ import { useFonts } from 'expo-font';
 import { useAssets } from 'expo-asset';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { buildSavedData, createSettings, draw, Gender, nextSeatGender, seatAccepts, Settings, validate } from './model';
+import { buildSavedData, createSettings, draw, fitGridToPeople, Gender, MAX_GRID_DIMENSION, nextSeatGender,
+  resizeArrangement, seatAccepts, Settings, validate } from './model';
 import { deleteData, initializeStorage, loadData, saveData } from './storage';
 import { SeatGrid } from './SeatGrid';
 import { RemotePage } from './RemotePage';
@@ -44,6 +45,19 @@ function Toggle({ label, value, onChange, testID }: { label: string; value: bool
   return <View style={styles.toggle}><Text style={styles.label}>{label}</Text>
     <Switch testID={testID} accessibilityLabel={label} value={value} onValueChange={onChange} /></View>;
 }
+function GridDimension({ label, value, onChange }: { label: '列' | '行'; value: number; onChange: (value: number) => void }) {
+  return <View style={styles.dimensionRow}>
+    <Pressable accessibilityRole="button" accessibilityLabel={`${label}を減らす`} disabled={value === 1}
+      onPress={() => onChange(value - 1)} style={[styles.dimensionButton, value === 1 && styles.dim]}>
+      <Text style={styles.buttonText}>−</Text>
+    </Pressable>
+    <Text style={styles.hint}>{label}: {value}</Text>
+    <Pressable accessibilityRole="button" accessibilityLabel={`${label}を増やす`} disabled={value === MAX_GRID_DIMENSION}
+      onPress={() => onChange(value + 1)} style={[styles.dimensionButton, value === MAX_GRID_DIMENSION && styles.dim]}>
+      <Text style={styles.buttonText}>＋</Text>
+    </Pressable>
+  </View>;
+}
 
 export default function App() {
   useAdaptiveOrientation();
@@ -72,6 +86,7 @@ function Main() {
   const [bounds, setBounds] = useState({ width: window.width, height: window.height });
   const { width, height } = bounds;
   const [exporting, setExporting] = useState<'save' | 'share' | null>(null);
+  const [gridNotice, setGridNotice] = useState('');
   const drawing = screen === 'drawing';
   const drawingGuard = useRef(false);
   const wide = width >= 700 || width > height;
@@ -117,19 +132,30 @@ function Main() {
     try {
       if (!/^\d+$/.test(men) || !/^\d+$/.test(women)) throw new Error('人数を半角数字で入力してください。');
       const m = Number(men), w = Number(women);
-      const next = createSettings(m, w);
+      const dimensions = fitGridToPeople(settings.columns, settings.rows, m + w);
+      const next = createSettings(m, w, dimensions.columns, dimensions.rows);
       if (settings.people.filter(p => p.gender === 'man').length !== m ||
           settings.people.filter(p => p.gender === 'woman').length !== w) {
         setSettings(next);
         setResult(null);
       }
+      setGridNotice('');
       setScreen('layout');
     } catch (error) { message(error); }
   }
   function startNew() {
     setSettings(createSettings(10, 10)); setResult(null);
-    setMen('10'); setWomen('10'); setSelectedSeat(null);
+    setMen('10'); setWomen('10'); setSelectedSeat(null); setGridNotice('');
     setScreen('count');
+  }
+  function changeGrid(columns: number, rows: number) {
+    try {
+      const next = resizeArrangement(settings, result, columns, rows);
+      setSettings(next.settings); setResult(next.result);
+      setGridNotice(next.movedSeats ? `${next.movedSeats}席を範囲内の空きへ移動しました。` : '');
+    } catch (error) {
+      setGridNotice(error instanceof Error ? error.message : '行・列を変更できませんでした。');
+    }
   }
   function lottery() {
     if (drawingGuard.current || busy) return;
@@ -154,6 +180,7 @@ function Main() {
       const saved = await loadData();
       if (!saved) throw new Error('保存されているデータはありません。');
       setSettings(saved.settings); setResult(saved.result);
+      setGridNotice('');
       setMen(String(saved.settings.people.filter(p => p.gender === 'man').length));
       setWomen(String(saved.settings.people.filter(p => p.gender === 'woman').length));
       setScreen('layout');
@@ -257,7 +284,13 @@ function Main() {
               <View style={[styles.gridControls, wide && styles.sideControls]}>
                 {screen === 'layout' && <>
                   <Text style={styles.label}>{active.length}/{settings.people.length}</Text>
-                  <Text style={styles.hint}>机をタップして使用する席を選んでください。</Text>
+                  <View testID="grid-dimensions">
+                    <GridDimension label="列" value={settings.columns} onChange={columns => changeGrid(columns, settings.rows)} />
+                    <GridDimension label="行" value={settings.rows} onChange={rows => changeGrid(settings.columns, rows)} />
+                  </View>
+                  <Text accessibilityLiveRegion="polite" style={styles.hint}>
+                    {gridNotice || '机をタップして使用する席を選んでください。'}
+                  </Text>
                   <Button title="次へ" onPress={() => active.length === settings.people.length ? setScreen('gender') : message(new Error('使用する席の数と人数があっていません。'))} />
                 </>}
                 {screen === 'gender' && <>
@@ -379,6 +412,8 @@ const styles = StyleSheet.create({
   hint: { fontFamily: 'Kazesawa', fontSize: 14, textAlign: 'center', flexShrink: 1 },
   detailActions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', gap: 24 },
   footerActions: { flexDirection: 'row', justifyContent: 'center', gap: 12 },
+  dimensionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  dimensionButton: { minWidth: 36, minHeight: 36, alignItems: 'center', justifyContent: 'center' },
   compactDetailActions: { gap: 8 },
   switches: { gap: 20 }, toggle: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   names: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 24, paddingBottom: 24 },

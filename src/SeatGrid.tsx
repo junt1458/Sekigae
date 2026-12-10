@@ -1,6 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { memo, useMemo } from 'react';
-import { COLUMNS, Gender, ROWS, SeatGender, Settings } from './model';
+import { Gender, SeatGender, Settings } from './model';
 import { SeatArtwork } from './SeatArtwork';
 
 type Props = {
@@ -14,6 +14,9 @@ type Props = {
 };
 type CellProps = {
   index: number;
+  row: number;
+  column: number;
+  aisle: boolean;
   enabled: boolean;
   gender: SeatGender;
   personGender: Gender | undefined;
@@ -28,16 +31,15 @@ type CellProps = {
 
 // Primitive props + stable callback: changing one seat does not re-render
 // the other 47 native artwork/text trees.
-const SeatCell = memo(function SeatCell({ index, enabled, gender, personGender, fixed, name, colored, monochrome, rotated, mode, onSeat }: CellProps) {
-  const row = index % ROWS, col = Math.floor(index / ROWS);
+const SeatCell = memo(function SeatCell({ index, row, column, aisle, enabled, gender, personGender, fixed, name, colored, monochrome, rotated, mode, onSeat }: CellProps) {
   const color = colored ? (gender === 'any' ? personGender ?? 'desk' : gender) : 'desk';
   const label = enabled ? name ?? (mode === 'gender' && gender === 'any' ? '男女' : mode === 'fixed' ? '＋' : '') : '';
   return <Pressable
     accessibilityRole={onSeat ? 'button' : undefined}
-    accessibilityLabel={`${row + 1}行${col + 1}列、${enabled ? `${gender === 'any' ? 'どちらでも' : gender === 'man' ? '男' : '女'}の席${name ? `、${name}` : ''}${fixed ? '、固定' : ''}` : '席なし'}`}
+    accessibilityLabel={`${row + 1}行${column + 1}列、${enabled ? `${gender === 'any' ? 'どちらでも' : gender === 'man' ? '男' : '女'}の席${name ? `、${name}` : ''}${fixed ? '、固定' : ''}` : '席なし'}`}
     disabled={!onSeat || (mode === 'fixed' && !enabled)}
     onPress={() => onSeat?.(index)}
-    style={({ pressed }) => [styles.seat, (col === 1 || col === 3) && styles.aisle, pressed && styles.pressed]}>
+    style={({ pressed }) => [styles.seat, aisle && styles.aisle, pressed && styles.pressed]}>
     <SeatArtwork enabled={enabled} color={color} monochrome={monochrome} />
     {label !== '' && <Text numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.4}
         style={[styles.name, rotated && styles.rotated]}>{label}</Text>
@@ -46,20 +48,21 @@ const SeatCell = memo(function SeatCell({ index, enabled, gender, personGender, 
   </Pressable>;
 });
 
-const ALL_ROWS = Array.from({ length: ROWS }, (_, i) => i);
-const ALL_COLUMNS = Array.from({ length: COLUMNS }, (_, i) => i);
-export const SeatGrid = memo(function SeatGrid({ settings, mode, result, onSeat, rows = ALL_ROWS, columns = ALL_COLUMNS, appearance = 'screen' }: Props) {
+export const SeatGrid = memo(function SeatGrid({ settings, mode, result, onSeat, rows, columns, appearance = 'screen' }: Props) {
   const people = useMemo(() => new Map(settings.people.map(p => [p.id, p])), [settings.people]);
+  const rowIndices = useMemo(() => rows ?? Array.from({ length: settings.rows }, (_, index) => index), [rows, settings.rows]);
+  const columnIndices = useMemo(() => columns ?? Array.from({ length: settings.columns }, (_, index) => index), [columns, settings.columns]);
   const colored = appearance === 'color' || mode === 'gender' || (mode !== 'layout' && settings.colored);
   return <View style={styles.grid}>
-    {rows.map(row =>
+    {rowIndices.map(row =>
       <View key={row} style={styles.row}>
-        {columns.map(col => {
+        {columnIndices.map((col, position) => {
           // Legacy layout is column-major: eight seats per column.
-          const index = col * ROWS + row;
+          const index = col * settings.rows + row;
           const seat = settings.seats[index];
           const id = mode === 'result' ? result?.[index] : seat.fixed;
-          return <SeatCell key={index} index={index} enabled={seat.enabled} gender={seat.gender}
+          return <SeatCell key={col} index={index} row={row} column={col}
+            aisle={(col + 1) % 2 === 0 && position < columnIndices.length - 1} enabled={seat.enabled} gender={seat.gender}
             personGender={id ? people.get(id)?.gender : undefined}
             fixed={!!seat.fixed} name={id ? people.get(id)?.name : undefined} colored={colored} monochrome={appearance === 'monochrome'}
             rotated={settings.rotated && mode === 'result'} mode={mode} onSeat={onSeat} />;

@@ -53,14 +53,18 @@ test('前回回避が不可能な場合にも指定席の性別・固定席は�
     });
   }
 });
-test('v1保存はそのまま読め、混合席はv2で保存・再読込できる', () => {
+test('v1/v2保存の混合席を読み込み、現行形式でも保存・再読込できる', () => {
   const settings = createSettings(2, 2);
   const old = { version: 1, settings, result: draw(settings) };
   assert.deepEqual(parseSaved(JSON.stringify(old)), old);
   settings.seats.forEach(seat => { seat.gender = 'any'; });
   const saved = buildSavedData(settings, draw(settings));
-  assert.equal(saved.version, 2);
+  assert.equal(saved.version, 3);
   assert.deepEqual(parseSaved(JSON.stringify(saved)), saved);
+  const { columns: _columns, rows: _rows, ...oldSettings } = saved.settings;
+  const v2 = parseSaved(JSON.stringify({ ...saved, version: 2, settings: oldSettings }));
+  assert.deepEqual(v2.settings, saved.settings);
+  assert.deepEqual(v2.result, saved.result);
   assert.throws(() => parseSaved(JSON.stringify({ ...saved, version: 1 })));
   assert.throws(() => parseSaved(JSON.stringify({ ...saved, settings: {
     ...settings, seats: settings.seats.map((seat, index) => index ? seat : { ...seat, gender: 'invalid' }),

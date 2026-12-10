@@ -119,6 +119,7 @@ export function convertLegacy(raw: string): SavedData | null {
     return id === -1 ? null : ids.get(id) ?? null;
   });
   const settings: Settings = {
+    columns: COLUMNS, rows: ROWS,
     people: records.map(p => p.person),
     seats: reorder(platform, enabled.map((active, i) => ({
       enabled: active, gender: genders[i] ? 'man' : 'woman', fixed: null,

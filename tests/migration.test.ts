@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { convertLegacy, legacySeatIndex } from '../src/legacy/convert';
 import { DATA_KEY, MIGRATION_KEY, migrateLegacy } from '../src/legacy/migrate';
-import { createSettings, draw, LIMIT, parseSaved } from '../src/model';
+import { buildSavedData, createSettings, draw, LIMIT, parseSaved, resizeArrangement } from '../src/model';
 import { androidFixture, iosFixture } from './fixtures/legacy';
 
 class MemoryStorage {
@@ -11,6 +11,32 @@ class MemoryStorage {
   async setItem(key: string, value: string) { this.values.set(key, value); }
 }
 const converted = (fixture: unknown) => convertLegacy(JSON.stringify(fixture))!;
+
+test('寸法なしの共通版v1/v2を6×8へ補完し、明示保存後にv3を再読込する', async () => {
+  for (const version of [1, 2]) {
+    const storage = new MemoryStorage();
+    const { columns: _columns, rows: _rows, ...settings } = createSettings(2, 2);
+    if (version === 2) settings.seats[0].gender = 'any';
+    const raw = JSON.stringify({ version, settings, result: null });
+    await storage.setItem(DATA_KEY, raw);
+    const first = await migrateLegacy(storage, async () => { throw new Error('must not import legacy'); });
+    assert.ok(first.saved);
+    assert.equal(first.saved.settings.columns, 6);
+    assert.equal(first.saved.settings.rows, 8);
+    assert.equal(await storage.getItem(DATA_KEY), raw);
+    const resized = resizeArrangement(first.saved.settings, null, 8, 6);
+    const saved = buildSavedData(resized.settings, resized.result);
+    assert.equal(saved.version, 3);
+    await storage.setItem(DATA_KEY, JSON.stringify(saved));
+    const second = await migrateLegacy(storage, async () => { throw new Error('must not import legacy'); });
+    assert.deepEqual(second.saved, saved);
+    for (const broken of [
+      { ...saved, settings: { ...saved.settings, rows: 0 } },
+      { ...saved, settings: { ...saved.settings, columns: 13 } },
+      { ...saved, settings: { ...saved.settings, rows: 7 } },
+    ]) assert.throws(() => parseSaved(JSON.stringify(broken)));
+  }
+});
 
 test('iOSの人数・名前・回転・配置を変換し、右から左の席番号を補正する', () => {
   const fixture = iosFixture();

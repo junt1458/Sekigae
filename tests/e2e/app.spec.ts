@@ -185,11 +185,41 @@ test('男・女・どちらでもを切り替え、混合席へ女性を固定�
   await page.getByRole('button', { name: '設定を保存', exact: true }).click();
   await expect.poll(() => page.evaluate(() => {
     const saved = JSON.parse(localStorage.getItem('sekigae.cross-platform.v1') || 'null');
-    return saved?.version === 2 && saved.settings.seats[1].gender === 'any' && saved.settings.seats[1].fixed === 'woman-1';
+    return saved?.version === 3 && saved.settings.seats[1].gender === 'any' && saved.settings.seats[1].fixed === 'woman-1';
   })).toBe(true);
   await page.getByRole('button', { name: '抽選', exact: true }).click();
   await expect(page.getByLabel('2行1列、どちらでもの席、1番、固定', { exact: true })).toBeVisible();
   await expectNoPageScroll(page);
+});
+
+test('行・列を増減して抽選前に保存し、読込・A4出力へ反映する', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'スタート', exact: true }).click();
+  await page.getByRole('button', { name: '次へ', exact: true }).click();
+  await page.getByRole('button', { name: '列を増やす', exact: true }).click();
+  await page.getByRole('button', { name: '行を減らす', exact: true }).click();
+  await expect(page.getByRole('button', { name: /行.*列、/ })).toHaveCount(49);
+  await expect(page.getByText('20/20', { exact: true })).toBeVisible();
+  await expectNoPageScroll(page);
+  await page.getByRole('button', { name: '次へ', exact: true }).click();
+  await page.getByRole('button', { name: '次へ', exact: true }).click();
+  await page.getByRole('button', { name: '設定を保存', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => {
+    const saved = JSON.parse(localStorage.getItem('sekigae.cross-platform.v1') || 'null');
+    return saved?.version === 3 && saved.settings.columns === 7 && saved.settings.rows === 7;
+  })).toBe(true);
+  await page.reload();
+  await page.getByRole('button', { name: 'スタート', exact: true }).click();
+  await page.getByRole('button', { name: '前回のデータを読み込む', exact: true }).click();
+  await expect(page.getByRole('button', { name: /行.*列、/ })).toHaveCount(49);
+  await page.getByRole('button', { name: '次へ', exact: true }).click();
+  await page.getByRole('button', { name: '次へ', exact: true }).click();
+  await page.getByRole('button', { name: '抽選', exact: true }).click();
+  await expect(page.getByRole('heading', { name: '抽選結果', exact: true })).toBeVisible();
+  await expectNoPageScroll(page);
+  await page.getByRole('button', { name: '写真に保存', exact: true }).click();
+  await expect(page.getByTestId('export-preview').getByTestId('seat-artwork')).toHaveCount(49);
+  await expectA4Preview(page);
 });
 
 test('ストア撮影の40人構成と色切替の識別子を維持する', async ({ page }) => {
