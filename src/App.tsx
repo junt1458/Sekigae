@@ -17,6 +17,7 @@ import { APP_IMAGES, PRELOAD_IMAGES } from './images';
 import { DeviceRegionsProvider, DeviceSafeArea } from './DeviceSafeArea';
 import { ResultExport } from './ResultExport';
 import { HomeVersion } from './HomeVersion';
+import { MODAL_SUPPORTED_ORIENTATIONS } from './modalPolicy';
 
 type Screen = 'home' | 'count' | 'layout' | 'gender' | 'details' | 'names' | 'fixed' | 'drawing' | 'result' | 'usage' | 'info';
 const titles: Record<Screen, string> = {
@@ -70,7 +71,6 @@ function Main() {
   const window = useWindowDimensions();
   const [bounds, setBounds] = useState({ width: window.width, height: window.height });
   const { width, height } = bounds;
-  const [boardSize, setBoardSize] = useState({ width: 1, height: 1 });
   const [exporting, setExporting] = useState<'save' | 'share' | null>(null);
   const drawing = screen === 'drawing';
   const drawingGuard = useRef(false);
@@ -92,13 +92,8 @@ function Main() {
     setMigrationError(null);
     initializeStorage().then(outcome => {
       if (!active) return;
-      if (outcome.saved) {
-        const { settings: savedSettings, result: savedResult } = outcome.saved;
-        setSettings(savedSettings);
-        setResult(savedResult);
-        setMen(String(savedSettings.people.filter(p => p.gender === 'man').length));
-        setWomen(String(savedSettings.people.filter(p => p.gender === 'woman').length));
-      }
+      // Validate / migrate stored data here, but only restore it into the
+      // working session when the user explicitly presses the load button.
       if (outcome.status === 'migrated') setMigrationNotice(true);
     }).catch(error => {
       if (active) setMigrationError(error instanceof Error ? error.message : '旧版データの移行に失敗しました。');
@@ -130,6 +125,11 @@ function Main() {
       }
       setScreen('layout');
     } catch (error) { message(error); }
+  }
+  function startNew() {
+    setSettings(createSettings(10, 10)); setResult(null);
+    setMen('10'); setWomen('10'); setSelectedSeat(null);
+    setScreen('count');
   }
   function lottery() {
     if (drawingGuard.current || busy) return;
@@ -225,7 +225,7 @@ function Main() {
             <View style={styles.homeTitle}><Text style={[styles.hero, compact && styles.compactHero]}>席替え</Text></View>
             <View style={styles.homeActions}>
               <Button title="使い方" onPress={() => setScreen('usage')} />
-              <Button title="スタート" onPress={() => setScreen('count')} />
+              <Button title="スタート" onPress={startNew} disabled={busy} />
               <Button title="お知らせ" onPress={() => setScreen('info')} />
             </View>
             <View style={styles.delete}><Button title="データ削除" onPress={confirmDelete} disabled={busy} /></View>
@@ -249,10 +249,7 @@ function Main() {
               <Text accessibilityLiveRegion="polite" style={styles.title}>抽選中…</Text>
             </View>}
             {isGrid && <View style={[styles.gridArea, wide && styles.gridWide]}>
-              <View onLayout={event => {
-                const { width: w, height: h } = event.nativeEvent.layout;
-                if (w > 0 && h > 0) setBoardSize(current => current.width === w && current.height === h ? current : { width: w, height: h });
-              }} style={[styles.board, screen === 'result' && styles.resultBoard]}>
+              <View style={[styles.board, screen === 'result' && styles.resultBoard]}>
                 <SeatGrid settings={settings} mode={gridMode} result={result}
                   onSeat={screen === 'result' ? undefined : tapSeat} />
               </View>
@@ -321,8 +318,9 @@ function Main() {
     </DeviceSafeArea>
     {screen === 'home' && <HomeVersion width={width} height={height} />}
     {exporting && result && <ResultExport settings={settings} result={result} share={exporting === 'share'}
-      aspectRatio={boardSize.width / boardSize.height} onClose={() => setExporting(null)} />}
-    <Modal visible={selectedSeat !== null} transparent animationType="fade" onRequestClose={() => setSelectedSeat(null)}>
+      onClose={() => setExporting(null)} />}
+    <Modal visible={selectedSeat !== null} transparent animationType="fade"
+      supportedOrientations={MODAL_SUPPORTED_ORIENTATIONS} onRequestClose={() => setSelectedSeat(null)}>
       <View style={styles.scrim}><View accessibilityViewIsModal style={styles.dialog}>
         <Text style={styles.label}>固定する人を選択</Text>
         <ScrollView>

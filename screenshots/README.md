@@ -14,6 +14,8 @@ Web版の画像や、引き伸ばした画像は提出用に使いません。
 | `iphone-medium` | 2622×1206 | Dynamic Island中サイズの必須枠 |
 | `iphone-large` | 2868×1320 | 大サイズ枠（旧6.5インチ枠の代わり） |
 | `ipad-13` | 2752×2064 | iPad対応アプリの13インチ必須枠 |
+| `iphone-duo-outer` | 2034×1398 | Duo外画面・閉状態（手動切替確認） |
+| `iphone-duo-inner` | 2853×2007 | Duo内画面・開状態（手動切替確認） |
 | `android-phone` | 1920×1080 | スマートフォン |
 | `android-tablet-7` | 1920×1080 | 7インチタブレット |
 | `android-tablet-10` | 2560×1440 | 10インチタブレット |
@@ -25,10 +27,12 @@ Web版の画像や、引き伸ばした画像は提出用に使いません。
   16:9、短辺1080px以上、各8枚でおすすめ掲載向けの寸法・枚数条件にも合わせます。
   タブレットは画素数だけでなくdensityも設定し、実際の論理画面サイズを変えます。
 - iPadも既存掲載の構図に合わせて横向きです。縦横の両方を提出する義務はありません。
-- **iPhone Duoは別扱いです。** 公式仕様では2027年4月からiOS 27.1 SDK以降の提出に
+- **iPhone Duoも既定の撮影リストに含めます。** 公式仕様では2027年4月からiOS 27.1 SDK以降の提出に
   外画面2034×1398・内画面2853×2007（横）が必要になります。
-  このスクリプトはDuoの開閉操作をまだ自動化しません。該当SDKで公開するときは、
-  対応Xcodeのシミュレータで開閉操作と実寸を確認してプロファイル／フローを追加してください。
+  開閉操作だけは手動です。Duo対応Xcode／ランタイムを用意してください。
+  スクリプトが専用Simulatorを開いて停止するので、指定された開閉状態・横向きへ切り替え、
+  ターミナルでEnterを押してください。実際の画面寸法を確認してから同じ8画面を撮影します。
+  寸法が違う場合は再び切替を依頼して停止します。`q` またはCtrl+Cで中止できます。
   通常iPhoneの画像をDuoサイズに変形して代用してはいけません。
 - 仕様は変更されるため、公開前に必ず公式要件とApp Store Connect / Play Consoleの実際の枠を照合します。
   Wear OS・TV・XR・Mac用は、このアプリの配信対象ではないため対象外です。
@@ -91,7 +95,7 @@ ExpoのローカルReleaseは開発用署名になっている場合がありま
 # 環境変更なしで対象一覧を表示（Linuxでも可）
 npm run screenshots -- --list
 
-# 全OS・全6プロファイル
+# 全OS・全8プロファイル（Duoでは手動切替の確認待ち）
 npm run screenshots -- --os all \
   --ios-app "/absolute/path/to/席替え.app" \
   --android-apk android/app/build/outputs/apk/release/app-release.apk
@@ -103,12 +107,20 @@ npm run screenshots -- --os android \
 
 # 一つだけ撮り直す
 npm run screenshots -- --profile ipad-13 --ios-app "/absolute/path/to/席替え.app"
+
+# Duoだけ撮影（外・内それぞれ切替後にEnterで確認）
+npm run screenshots -- --profile iphone-duo-outer --profile iphone-duo-inner \
+  --ios-app "/absolute/path/to/席替え.app"
 ```
 
 `--profile` は複数回指定できます。`--dry-run` は選択対象の一覧だけを表示します。
 iOSはインストール済みの最新ランタイムを既定で使い、必要なら
 `--ios-runtime com.apple.CoreSimulator.SimRuntime.iOS-...` で明示します。
 Androidは `--android-image "system-images;android-36;google_apis;arm64-v8a"` で変更可能です。
+DuoのSimulatorタイプは既定で `iPhone Duo` を使います。実際のXcodeで名前が異なる場合は
+`xcrun simctl list devicetypes` で確認し、`--duo-device-type "<実際の名前または識別子>"` を指定します。
+タイプやランタイムが未導入の場合はエラーとし、Duoを黙って省略しません。
+Duoを含む実撮影は対話端末が必要です。CI等で通常端末だけ撮る場合は `--profile` で明示してください。
 実行時にSDKやランタイムを自動ダウンロードすることはありません。
 端末タイプを別名／別世代に変更したら `profiles.json` の寸法も実機仕様と照合してください。
 
@@ -134,7 +146,7 @@ OSの写真権限ダイアログや共有先一覧は撮影せず、画像保存
 ## 出力と安全性
 
 出力は `store-screenshots/<実行ID>/<OS>/<プロファイル>/01-home.png` 等です。
-全48枚が成功した実行には `COMPLETE` ができます。
+全64枚が成功した実行には `COMPLETE` ができます。
 一部のプロファイルだけを指定した場合は、その選択分すべての成功を意味します。
 `manifest.json` に実際の寸法と対象プロファイルを記録します。
 
@@ -142,6 +154,7 @@ OSの写真権限ダイアログや共有先一覧は撮影せず、画像保存
 - 不透明なアルファチャンネルだけを可逆的に除去してRGB PNGにします。
   色管理情報は保持し、JPEG再圧縮・リサイズ・クロップはしません。
 - `raw/` はMaestroの原画像・ログです。**提出にはプロファイル直下の検証済みPNGだけ**を使います。
+  Duoの `posture-check.png` は切替確認用の画像であり、提出対象ではありません。
 - 毎回 `SekigaeShots-...` という新品のシミュレータ／隔離AVDを作成します。
   データ初期化はこれらに限定され、既存の仮想端末・実機・旧アプリの保存領域には接続しません。
 - 終了時は作成した端末だけ停止します。失敗調査用にシミュレータとAVDを残すため、

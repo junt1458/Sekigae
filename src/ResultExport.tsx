@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import type { ComponentRef } from 'react';
-import { ActivityIndicator, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Modal, PixelRatio, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { captureRef, releaseCapture } from 'react-native-view-shot';
 import { Asset, requestPermissionsAsync } from 'expo-media-library';
 import * as Sharing from 'expo-sharing';
@@ -9,9 +9,11 @@ import { Settings } from './model';
 import { SeatGrid } from './SeatGrid';
 import { DeviceSafeArea } from './DeviceSafeArea';
 import { writeResultImage } from './imageExport';
+import { MODAL_SUPPORTED_ORIENTATIONS } from './modalPolicy';
+import { A4_EXPORT_SIZE, EXPORT_CANVAS_SIZE, exportCaptureSize, fitExportPreview } from './exportCanvas';
 
-export function ResultExport({ settings, result, share, aspectRatio, onClose }: {
-  settings: Settings; result: (string | null)[]; share: boolean; aspectRatio: number; onClose: () => void;
+export function ResultExport({ settings, result, share, onClose }: {
+  settings: Settings; result: (string | null)[]; share: boolean; onClose: () => void;
 }) {
   const [mode, setMode] = useState<ExportMode>('screen');
   const [appearance, setAppearance] = useState<'color' | 'monochrome'>('color');
@@ -20,7 +22,7 @@ export function ResultExport({ settings, result, share, aspectRatio, onClose }: 
   const [status, setStatus] = useState('');
   const capture = useRef<ComponentRef<typeof View>>(null);
   const inFlight = useRef(false);
-  const geometry = exportLayout(settings.seats, mode, size.width || 1, size.height || 1);
+  const geometry = exportLayout(settings.seats, mode, EXPORT_CANVAS_SIZE.width, EXPORT_CANVAS_SIZE.height);
   async function save() {
     if (inFlight.current || !size.width || !size.height) return;
     inFlight.current = true; setBusy(true); setStatus('');
@@ -29,8 +31,20 @@ export function ResultExport({ settings, result, share, aspectRatio, onClose }: 
       await writeResultImage(share, {
         requestPermission: async () => (await requestPermissionsAsync(true, ['photo'])).granted,
         sharingAvailable: Sharing.isAvailableAsync,
-        capture: () => captureRef(capture, { format: 'png', quality: 1, result: 'tmpfile',
-          width: Math.round(2400 * Math.min(1, aspectRatio)), height: Math.round(2400 / Math.max(1, aspectRatio)) }),
+        capture: async () => {
+          const uri = await captureRef(capture, { format: 'png', quality: 1, result: 'tmpfile',
+            ...exportCaptureSize(Platform.OS, PixelRatio.get()) });
+          try {
+            const actual = await Image.getSize(uri);
+            if (actual.width !== A4_EXPORT_SIZE.width || actual.height !== A4_EXPORT_SIZE.height) {
+              throw new Error(`出力サイズが一致しません（${actual.width}×${actual.height}px）。保存を中止しました。`);
+            }
+            return uri;
+          } catch (error) {
+            releaseCapture(uri);
+            throw error;
+          }
+        },
         // Use SDK 58's actual save API, not its deprecated compatibility shim.
         createAsset: uri => Asset.create(uri),
         share: uri => Sharing.shareAsync(uri, { mimeType: 'image/png', dialogTitle: '席替えの結果' }),
@@ -43,20 +57,25 @@ export function ResultExport({ settings, result, share, aspectRatio, onClose }: 
       inFlight.current = false; setBusy(false);
     }
   }
-  return <Modal visible onRequestClose={() => { if (!busy) onClose(); }}>
+  return <Modal visible supportedOrientations={MODAL_SUPPORTED_ORIENTATIONS}
+    onRequestClose={() => { if (!busy) onClose(); }}>
     <DeviceSafeArea style={{ flex: 1, backgroundColor: '#fff' }}><View style={styles.dialog} accessibilityViewIsModal>
     <Text accessibilityRole="header" style={styles.title}>{share ? '共有する画像' : '保存する画像'}</Text>
     <View style={styles.body}>
-      <View style={styles.previewArea} onLayout={event => {
+      <View testID="export-preview-area" style={styles.previewArea} onLayout={event => {
         const { width, height } = event.nativeEvent.layout;
-        const w = Math.min(width, height * aspectRatio), h = w / aspectRatio;
+        const { width: w, height: h } = fitExportPreview(width, height);
         setSize(current => current.width === w && current.height === h ? current : { width: w, height: h });
       }}>
-        <View ref={capture} collapsable={false} testID="export-preview"
-          style={[styles.canvas, { width: size.width, height: size.height }]}>
-          <View style={{ width: geometry.width, height: geometry.height }}>
-            <SeatGrid settings={settings} mode="result" result={result} rows={geometry.rows} columns={geometry.columns}
-              appearance={appearance} />
+        <View testID="export-preview" style={{ width: size.width, height: size.height, overflow: 'hidden' }}>
+          <View style={{ ...EXPORT_CANVAS_SIZE, transformOrigin: 'top left',
+            transform: [{ scale: size.width / EXPORT_CANVAS_SIZE.width }] }}>
+            <View ref={capture} collapsable={false} style={[styles.canvas, EXPORT_CANVAS_SIZE]}>
+              <View style={{ width: geometry.width, height: geometry.height }}>
+                <SeatGrid settings={settings} mode="result" result={result} rows={geometry.rows} columns={geometry.columns}
+                  appearance={appearance} />
+              </View>
+            </View>
           </View>
         </View>
       </View>
@@ -75,7 +94,7 @@ export function ResultExport({ settings, result, share, aspectRatio, onClose }: 
           disabled={busy} onPress={() => { setMode(option.mode); setStatus(''); }} style={styles.button}>
           <Text style={styles.link}>{mode === option.mode ? '● ' : '○ '}{option.title}</Text>
         </Pressable>)}
-        <Text style={styles.hint}>プレビューと同じ構図で、席表だけを書き出します。</Text>
+        <Text style={styles.hint}>A4横相当（3508×2480px）で席表を書き出します。</Text>
         <Text accessibilityLiveRegion="polite" role="status" style={styles.hint}>{status}</Text>
         {busy && <ActivityIndicator accessibilityLabel="画像を書き出し中" />}
         <Pressable accessibilityRole="button" disabled={busy || !size.width} onPress={() => void save()} style={styles.button}>
@@ -93,7 +112,7 @@ const styles = StyleSheet.create({
   dialog: { width: '100%', height: '100%', backgroundColor: '#fff', padding: 8, gap: 8 },
   title: { fontFamily: 'Kazesawa', fontSize: 20, textAlign: 'center' },
   body: { flex: 1, minHeight: 0, flexDirection: 'row', gap: 8 },
-  previewArea: { flex: 1, minWidth: 0, alignItems: 'center', justifyContent: 'center', backgroundColor: '#eee' },
+  previewArea: { flex: 1, minWidth: 0, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', backgroundColor: '#eee' },
   canvas: { backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
   options: { width: '40%', maxWidth: 300, justifyContent: 'space-evenly', gap: 4 },
   colorOptions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center' },

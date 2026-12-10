@@ -75,6 +75,9 @@ export function validateProfiles(config) {
         !Number.isInteger(p.width) || !Number.isInteger(p.height) ||
         p.width <= p.height || p.height < 320) throw new Error(`Invalid dimensions: ${p.id}`);
     if (p.os === 'ios' && !p.deviceType) throw new Error(`Missing deviceType: ${p.id}`);
+    if (p.manualPosture !== undefined && (p.os !== 'ios' || !['closed', 'open'].includes(p.manualPosture))) {
+      throw new Error(`Invalid manual posture: ${p.id}`);
+    }
     if (p.os === 'android' && (
       !Number.isInteger(p.density) || p.density < 100 ||
       p.width > 3840 || p.width > p.height * 2 ||
@@ -83,6 +86,20 @@ export function validateProfiles(config) {
   }
   if (!ids.size) throw new Error('No screenshot profiles');
   return config.profiles;
+}
+
+export async function confirmManualPosture(profile, ask, verify) {
+  if (!profile.manualPosture) return;
+  const posture = profile.manualPosture === 'closed' ? '閉じた状態（外画面）' : '開いた状態（内画面）';
+  let failure = '';
+  for (;;) {
+    const answer = (await ask(`${failure}\n${profile.id}: Simulatorを${posture}の横向きへ切り替えてください。\n` +
+      `${profile.width}×${profile.height}pxを確認します。準備できたらEnter、取りやめる場合はq: `)).trim();
+    if (answer.toLowerCase() === 'q') throw new Error(`撮影を中止しました: ${profile.id}`);
+    if (answer !== '') { failure = 'Enterで続行するか、qで中止してください。'; continue; }
+    try { await verify(); return; }
+    catch (error) { failure = `画面を確認できませんでした: ${error instanceof Error ? error.message : String(error)}`; }
+  }
 }
 
 // Validate the actual native capture, never resize/crop it to disguise a mismatch.

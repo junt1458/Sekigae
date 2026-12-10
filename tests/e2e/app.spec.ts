@@ -37,6 +37,18 @@ async function expectNoPageScroll(page: Page) {
   }
 }
 
+async function expectA4Preview(page: Page) {
+  await expect.poll(async () => {
+    const frame = await page.getByTestId('export-preview-area').boundingBox();
+    const preview = await page.getByTestId('export-preview').boundingBox();
+    if (!frame || !preview || preview.height <= 0) return false;
+    return Math.abs(preview.width / preview.height - 3508 / 2480) < 0.01 &&
+      preview.x >= frame.x - 1 && preview.y >= frame.y - 1 &&
+      preview.x + preview.width <= frame.x + frame.width + 1 &&
+      preview.y + preview.height <= frame.y + frame.height + 1;
+  }).toBe(true);
+}
+
 test('人数・名前・固定席・抽選・回転・保存と復元', async ({ page }, testInfo) => {
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -82,12 +94,30 @@ test('人数・名前・固定席・抽選・回転・保存と復元', async ({
   await expect.poll(() => page.evaluate(() => localStorage.getItem('sekigae.cross-platform.v1'))).toBeTruthy();
   await page.reload();
   await page.getByRole('button', { name: 'スタート', exact: true }).click();
+  await expect(page.getByLabel('男の人数', { exact: true })).toHaveValue('10');
+  await expect(page.getByLabel('女の人数', { exact: true })).toHaveValue('10');
+  await page.getByRole('button', { name: '次へ', exact: true }).click();
+  await expect(page.getByText('20/20', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '1行1列、男の席', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '戻る', exact: true }).click();
   await page.getByRole('button', { name: '前回のデータを読み込む', exact: true }).click();
   await expect(page.getByRole('heading', { name: '席の配置' })).toBeVisible();
+  await expect(page.getByText('4/4', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: '次へ', exact: true }).click();
   await page.getByRole('button', { name: '次へ', exact: true }).click();
   await page.getByRole('button', { name: '抽選', exact: true }).click();
   await expect(page.getByLabel('1行1列、男の席、太郎、固定', { exact: true })).toBeVisible();
+  for (let step = 0; step < 5; step++) {
+    await page.getByRole('button', { name: '戻る', exact: true }).click();
+  }
+  await page.getByRole('button', { name: 'スタート', exact: true }).click();
+  await expect(page.getByLabel('男の人数', { exact: true })).toHaveValue('10');
+  await page.getByRole('button', { name: '次へ', exact: true }).click();
+  await expect(page.getByText('20/20', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '1行1列、男の席', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '戻る', exact: true }).click();
+  await page.getByRole('button', { name: '前回のデータを読み込む', exact: true }).click();
+  await expect(page.getByText('4/4', { exact: true })).toBeVisible();
   expect(errors).toEqual([]);
 });
 
@@ -143,6 +173,12 @@ test('ストア撮影の40人構成と色切替の識別子を維持する', asy
   await expect(page.getByRole('heading', { name: '抽選結果', exact: true })).toBeVisible();
   await page.getByRole('button', { name: '写真に保存', exact: true }).click();
   await expect(page.getByRole('heading', { name: '保存する画像', exact: true })).toBeVisible();
+  await expectA4Preview(page);
+  const viewport = page.viewportSize()!;
+  await page.setViewportSize({ width: viewport.height, height: viewport.width });
+  await expectA4Preview(page);
+  await page.setViewportSize(viewport);
+  await expectA4Preview(page);
   await expect(page.getByTestId('export-preview').getByTestId('seat-artwork')).toHaveCount(48);
   await page.getByRole('radio', { name: /白黒（枠と名前）/ }).click();
   const preview = page.getByTestId('export-preview');
@@ -161,6 +197,7 @@ test('ストア撮影の40人構成と色切替の識別子を維持する', asy
   await page.getByRole('button', { name: '閉じる', exact: true }).click();
   await page.getByRole('button', { name: '共有', exact: true }).click();
   await expect(page.getByRole('heading', { name: '共有する画像', exact: true })).toBeVisible();
+  await expectA4Preview(page);
   await expect(page.getByRole('radio')).toHaveCount(5);
   for (const control of await page.getByRole('radio').all()) {
     await expect(control).toBeInViewport();

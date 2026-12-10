@@ -4,13 +4,15 @@ import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { inspectPng, opaquePng, shotNames, validateProfiles } from './screenshot-support.mjs';
+import { createInterface } from 'node:readline/promises';
+import { confirmManualPosture, inspectPng, opaquePng, shotNames, validateProfiles } from './screenshot-support.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const { values } = parseArgs({ options: {
   os: { type: 'string' }, profile: { type: 'string', multiple: true },
   'ios-app': { type: 'string' }, 'android-apk': { type: 'string' },
   'ios-runtime': { type: 'string' }, 'android-image': { type: 'string' },
+  'duo-device-type': { type: 'string' },
   list: { type: 'boolean' }, 'dry-run': { type: 'boolean' },
 } });
 const config = JSON.parse(readFileSync(join(root, 'screenshots/profiles.json'), 'utf8'));
@@ -27,6 +29,17 @@ if (values.list || values['dry-run']) {
   process.exit(0);
 }
 if (process.platform !== 'darwin') throw new Error('Native store screenshots require macOS. Use --list / --dry-run elsewhere.');
+if (profiles.some(p => p.manualPosture) && !process.stdin.isTTY) {
+  throw new Error('Duoの開閉確認には対話端末が必要です。ターミナルから実行するか、--profileでDuo以外を指定してください。');
+}
+async function ask(message) {
+  const reader = createInterface({ input: process.stdin, output: process.stdout });
+  const abort = new AbortController();
+  reader.once('SIGINT', () => abort.abort());
+  reader.once('close', () => abort.abort());
+  try { return await reader.question(message, { signal: abort.signal }); }
+  finally { reader.close(); }
+}
 function run(command, args, options = {}) {
   const output = execFileSync(command, args, { cwd: root, encoding: 'utf8', stdio: ['pipe', 'pipe', 'inherit'], ...options });
   return typeof output === 'string' ? output.trim() : '';
@@ -66,14 +79,24 @@ for (const profile of profiles) {
   try {
     if (profile.os === 'ios') {
       const types = JSON.parse(run('xcrun', ['simctl', 'list', 'devicetypes', '--json'])).devicetypes;
-      const type = types.find(t => t.name === profile.deviceType);
-      if (!type) throw new Error(`Xcode lacks simulator type: ${profile.deviceType}`);
+      const typeName = profile.manualPosture && values['duo-device-type'] ? values['duo-device-type'] : profile.deviceType;
+      const type = types.find(t => t.name === typeName || t.identifier === typeName);
+      if (!type) throw new Error(`Xcode lacks simulator type: ${typeName}. Duo対応Xcodeを用意し、必要なら--duo-device-typeで実際の名前／識別子を指定してください。`);
       // Always create our own empty device; never clear an existing user's device.
       device = run('xcrun', ['simctl', 'create', `SekigaeShots-${profile.id}-${runId}`, type.identifier, runtime.identifier]);
       run('xcrun', ['simctl', 'boot', device]);
       run('xcrun', ['simctl', 'bootstatus', device, '-b'], { stdio: 'inherit' });
       run('xcrun', ['simctl', 'status_bar', device, 'override', '--time', '9:41', '--batteryState', 'charged', '--batteryLevel', '100']);
       run('xcrun', ['simctl', 'install', device, resolve(values['ios-app'])]);
+      if (profile.manualPosture) {
+        run('xcrun', ['simctl', 'launch', device, 'net.junki-t.SekigaeApp']);
+        run('open', ['-a', 'Simulator', '--args', '-CurrentDeviceUDID', device]);
+        await confirmManualPosture(profile, ask, () => {
+          const check = join(target, 'posture-check.png');
+          run('xcrun', ['simctl', 'io', device, 'screenshot', '--type=png', check]);
+          inspectPng(opaquePng(readFileSync(check)), profile);
+        });
+      }
     } else {
       const name = `SekigaeShots-${profile.id}-${runId}`;
       // A private AVD home prevents touching or overwriting any existing AVD.

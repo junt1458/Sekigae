@@ -28,3 +28,13 @@ test('画面外の古い領域とdivisionではラベルを移動しない', () 
   ];
   assert.deepEqual(homeVersionPosition(1000, 700, 112, 28, zero, regions, 132), { top: 8, right: 132 });
 });
+test('カメラ上下のSafe Areaが逆転してもVersionの高さを変えない', () => {
+  for (const regions of [null, []] as const) {
+    const upper = homeVersionPosition(1000, 700, 112, 28,
+      { ...zero, top: 59, bottom: 21 }, regions, 132);
+    const lower = homeVersionPosition(1000, 700, 112, 28,
+      { ...zero, top: 21, bottom: 59 }, regions, 132);
+    assert.equal(upper.top, lower.top);
+    assert.equal(lower.top, 59);
+  }
+});

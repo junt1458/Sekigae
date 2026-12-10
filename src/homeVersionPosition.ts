@@ -4,7 +4,9 @@ export function homeVersionPosition(width: number, height: number, labelWidth: n
   safe: Insets, regions: readonly Region[] | null, statusWidth: number) {
   const corner = 32;
   let right = Math.max(corner, statusWidth);
-  let top = regions === null ? Math.max(8, safe.top) : 8;
+  // A half-turn swaps the top/bottom camera insets. Use the same band in both
+  // orientations instead of lifting the label only when the camera is below.
+  let top = Math.max(8, safe.top, safe.bottom);
   const obstacles = regions?.filter(region => region.kind === 'occlusion').map(region => region.frame) ?? [
     { x: width - safe.right, y: 0, width: safe.right, height },
     { x: 0, y: 0, width: safe.left, height },

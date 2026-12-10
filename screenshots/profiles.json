@@ -30,6 +30,24 @@
       "purpose": "iPad対応アプリの13インチ必須枠"
     },
     {
+      "id": "iphone-duo-outer",
+      "os": "ios",
+      "width": 2034,
+      "height": 1398,
+      "deviceType": "iPhone Duo",
+      "manualPosture": "closed",
+      "purpose": "Duo外画面・横（閉状態への切替を手動確認）"
+    },
+    {
+      "id": "iphone-duo-inner",
+      "os": "ios",
+      "width": 2853,
+      "height": 2007,
+      "deviceType": "iPhone Duo",
+      "manualPosture": "open",
+      "purpose": "Duo内画面・横（開状態への切替を手動確認）"
+    },
+    {
       "id": "android-phone",
       "os": "android",
       "width": 1920,
