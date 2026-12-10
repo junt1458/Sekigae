@@ -8,6 +8,7 @@
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true,
+      "requireFullScreen": true,
       "bundleIdentifier": "net.junki-t.SekigaeApp",
       "buildNumber": "5",
       "infoPlist": {
@@ -31,7 +32,9 @@
         }
       ],
       "expo-sharing",
-      "expo-status-bar"
+      "expo-status-bar",
+      ["expo-screen-orientation", { "initialOrientation": "DEFAULT" }],
+      "expo-asset"
     ]
   }
 }

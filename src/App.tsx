@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ComponentRef } from 'react';
 import {
-  ActivityIndicator, Alert, BackHandler, ImageBackground, KeyboardAvoidingView,
+  ActivityIndicator, Alert, BackHandler, ImageBackground, Keyboard, KeyboardAvoidingView,
   Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput,
   useWindowDimensions, View,
 } from 'react-native';
 import { useFonts } from 'expo-font';
+import { useAssets } from 'expo-asset';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { captureRef } from 'react-native-view-shot';
@@ -14,6 +15,9 @@ import * as Sharing from 'expo-sharing';
 import { createSettings, draw, Gender, Settings, validate } from './model';
 import { deleteData, initializeStorage, loadData, saveData } from './storage';
 import { SeatGrid } from './SeatGrid';
+import { RemotePage } from './RemotePage';
+import { useAdaptiveOrientation } from './useAdaptiveOrientation';
+import { APP_IMAGES, PRELOAD_IMAGES } from './images';
 
 type Screen = 'home' | 'count' | 'layout' | 'gender' | 'details' | 'names' | 'fixed' | 'result' | 'usage' | 'info';
 const titles: Record<Screen, string> = {
@@ -29,9 +33,10 @@ function message(error: unknown) {
   Alert.alert('確認', error instanceof Error ? error.message : '処理に失敗しました。もう一度お試しください。');
 }
 function Button({ title, onPress, disabled = false }: { title: string; onPress: () => void; disabled?: boolean }) {
-  return <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress}
-    style={({ pressed }) => [styles.button, (pressed || disabled) && styles.dim]}>
-    <Text style={styles.buttonText}>{title}</Text>
+  const compact = useWindowDimensions().height < 500;
+  return <Pressable accessibilityRole="button" disabled={disabled} onPress={() => { Keyboard.dismiss(); onPress(); }}
+    style={({ pressed }) => [styles.button, compact && styles.compactButton, (pressed || disabled) && styles.dim]}>
+    <Text style={[styles.buttonText, compact && styles.compactButtonText]}>{title}</Text>
   </Pressable>;
 }
 function Toggle({ label, value, onChange }: { label: string; value: boolean; onChange: (v: boolean) => void }) {
@@ -40,11 +45,13 @@ function Toggle({ label, value, onChange }: { label: string; value: boolean; onC
 }
 
 export default function App() {
+  useAdaptiveOrientation();
+  const [images, imageError] = useAssets(PRELOAD_IMAGES);
   const [fonts, fontError] = useFonts({
     Bokutachi: require('../assets/bokutachi.otf'),
     Kazesawa: require('../assets/Kazesawa-Bold.ttf'),
   });
-  if (!fonts && !fontError) return <View style={styles.loading}><ActivityIndicator accessibilityLabel="読み込み中" /></View>;
+  if ((!fonts && !fontError) || (!images && !imageError)) return <View style={styles.loading}><ActivityIndicator accessibilityLabel="読み込み中" /></View>;
   return <SafeAreaProvider><Main /></SafeAreaProvider>;
 }
 
@@ -62,7 +69,8 @@ function Main() {
   const [migrationNotice, setMigrationNotice] = useState(false);
   const capture = useRef<ComponentRef<typeof View>>(null);
   const { width, height } = useWindowDimensions();
-  const wide = width >= 700;
+  const wide = width >= 700 || width > height;
+  const compact = height < 500;
   const back = useCallback(() => {
     if (busy || initializing) return true;
     if (selectedSeat !== null) { setSelectedSeat(null); return true; }
@@ -100,11 +108,11 @@ function Main() {
     setBusy(true);
     try { await action(); } catch (error) { message(error); } finally { setBusy(false); }
   }
-  function updateSeat(index: number, change: Partial<Settings['seats'][number]>) {
+  const updateSeat = useCallback((index: number, change: Partial<Settings['seats'][number]>) => {
     setSettings(current => ({
       ...current, seats: current.seats.map((s, i) => i === index ? { ...s, ...change } : s),
     }));
-  }
+  }, []);
   function nextCount() {
     try {
       if (!/^\d+$/.test(men) || !/^\d+$/.test(women)) throw new Error('人数を半角数字で入力してください。');
@@ -170,24 +178,29 @@ function Main() {
   const menCount = settings.people.filter(p => p.gender === 'man').length;
   const gridMode = screen === 'layout' ? 'layout' : screen === 'gender' ? 'gender' : screen === 'fixed' ? 'fixed' : 'result';
   const isGrid = ['layout', 'gender', 'fixed', 'result'].includes(screen);
-  function tapSeat(i: number) {
-    const seat = settings.seats[i];
-    if (screen === 'layout') updateSeat(i, { enabled: !seat.enabled, fixed: null });
-    else if (screen === 'gender') {
-      if (seat.enabled) updateSeat(i, { gender: seat.gender === 'man' ? 'woman' : 'man', fixed: null });
-    } else if (screen === 'fixed') setSelectedSeat(i);
-  }
+  const tapSeat = useCallback((i: number) => {
+    if (screen === 'fixed') { setSelectedSeat(i); return; }
+    setSettings(current => {
+      const seat = current.seats[i];
+      if (screen !== 'layout' && (screen !== 'gender' || !seat.enabled)) return current;
+      const next = screen === 'layout'
+        ? { ...seat, enabled: !seat.enabled, fixed: null }
+        : { ...seat, gender: seat.gender === 'man' ? 'woman' as const : 'man' as const, fixed: null };
+      return { ...current, seats: current.seats.map((s, index) => index === i ? next : s) };
+    });
+  }, [screen]);
 
   if (initializing) return <View style={styles.loading}>
     <ActivityIndicator accessibilityLabel="保存データを確認中" />
     <Text style={styles.hint}>保存データを確認しています…</Text>
   </View>;
 
-  return <ImageBackground source={require('../assets/background.jpg')} resizeMode="cover" style={styles.background}>
+  return <ImageBackground source={APP_IMAGES.background} resizeMode="cover" fadeDuration={0}
+    imageStyle={styles.backgroundImage} style={styles.background}>
     <StatusBar hidden />
     <SafeAreaView style={styles.safe}>
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView contentContainerStyle={[styles.page, { minHeight: height - 40 }]} keyboardShouldPersistTaps="handled">
+        <View testID="app-page" style={[styles.page, compact && styles.compactPage]}>
           {migrationError && <View style={styles.migrationBanner}>
             <Text accessibilityRole="alert" style={styles.hint}>{migrationError}{'\n'}旧データは変更していません。</Text>
             <Button title="移行を再試行" onPress={() => setMigrationAttempt(n => n + 1)} disabled={busy} />
@@ -198,7 +211,7 @@ function Main() {
           </View>}
           {screen === 'home' ? <>
             <Text style={styles.version}>Ver 2.0.0</Text>
-            <View style={styles.homeTitle}><Text style={styles.hero}>席替え</Text></View>
+            <View style={styles.homeTitle}><Text style={[styles.hero, compact && styles.compactHero]}>席替え</Text></View>
             <View style={styles.homeActions}>
               <Button title="使い方" onPress={() => setScreen('usage')} />
               <Button title="スタート" onPress={() => setScreen('count')} />
@@ -206,9 +219,9 @@ function Main() {
             </View>
             <View style={styles.delete}><Button title="データ削除" onPress={confirmDelete} disabled={busy} /></View>
           </> : <>
-            <View style={styles.header}><Button title="戻る" onPress={back} />
-              <Text accessibilityRole="header" style={styles.title}>{titles[screen]}</Text><View style={styles.headerEnd} /></View>
-            {screen === 'count' && <View style={styles.center}>
+            <View style={[styles.header, compact && styles.compactHeader]}><Button title="戻る" onPress={back} />
+              <Text accessibilityRole="header" style={[styles.title, compact && styles.compactTitle]}>{titles[screen]}</Text><View style={styles.headerEnd} /></View>
+            {screen === 'count' && <View style={[styles.center, compact && styles.compactCenter]}>
               <Text style={styles.label}>（合計48人まで）</Text>
               <View style={styles.countRow}>
                 {([['男', men, setMen], ['女', women, setWomen]] as const).map(([label, value, change]) =>
@@ -221,7 +234,7 @@ function Main() {
               <Button title="次へ" onPress={nextCount} />
             </View>}
             {isGrid && <View style={[styles.gridArea, wide && styles.gridWide]}>
-              <View ref={capture} collapsable={false} style={[styles.board, { minHeight: wide ? Math.max(248, height - 130) : Math.max(360, height - 300) }, screen === 'result' && styles.resultBoard]}>
+              <View ref={capture} collapsable={false} style={[styles.board, screen === 'result' && styles.resultBoard]}>
                 <SeatGrid settings={settings} mode={gridMode} result={result}
                   onSeat={screen === 'result' ? undefined : tapSeat} />
               </View>
@@ -253,8 +266,8 @@ function Main() {
                 </>}
               </View>
             </View>}
-            {screen === 'details' && <View style={styles.center}>
-              <View style={styles.detailActions}>
+            {screen === 'details' && <View style={[styles.center, compact && styles.compactCenter]}>
+              <View style={[styles.detailActions, compact && styles.compactDetailActions]}>
                 <Button title="名前の設定" onPress={() => setScreen('names')} />
                 <View style={styles.switches}>
                   <Toggle label="男女別で色を分ける" value={settings.colored} onChange={colored => setSettings(s => ({ ...s, colored }))} />
@@ -264,8 +277,10 @@ function Main() {
               </View>
               <Button title="抽選" onPress={lottery} />
             </View>}
-            {screen === 'names' && <View style={styles.names}>
-              {(['man', 'woman'] as Gender[]).map(gender => <View key={gender} style={styles.nameGroup}>
+            {screen === 'names' && <View style={styles.flex}>
+              <ScrollView style={styles.flex} contentContainerStyle={styles.names} bounces={false}
+                keyboardShouldPersistTaps="handled" testID="name-list">
+                {(['man', 'woman'] as Gender[]).map(gender => <View key={gender} style={styles.nameGroup}>
                 <Text style={styles.label}>{gender === 'man' ? '男' : '女'}</Text>
                 {settings.people.filter(p => p.gender === gender).map(person =>
                   <View key={person.id} style={styles.nameRow}><Text style={styles.number}>{person.number}番</Text>
@@ -273,20 +288,17 @@ function Main() {
                       value={person.name} maxLength={40} style={styles.nameInput}
                       onChangeText={name => setSettings(s => ({ ...s, people: s.people.map(p => p.id === person.id ? { ...p, name } : p) }))} />
                   </View>)}
-              </View>)}
+                </View>)}
+              </ScrollView>
               <Button title="完了" onPress={() => {
                 setSettings(s => ({ ...s, people: s.people.map(p => ({ ...p, name: p.name.trim() || `${p.number}番` })) }));
                 setScreen('details');
               }} />
             </View>}
-            {(screen === 'usage' || screen === 'info') && <View style={styles.prose}>
-              <Text style={styles.body}>{screen === 'usage'
-                ? '① 人数を入力します（合計1〜48人）。\n\n② 机をタップして、人数分の席を選びます。\n\n③ 席をタップして男女の配置を設定します。\n\n④ 必要に応じて名前や席固定、色分け、名前の回転を設定します。\n\n⑤「抽選」で席替え。「もう一度」で再抽選できます。\n\n⑥「データを保存」で設定と結果を保存します。「前回のデータを読み込む」で復元できます。前回と同じ席は、可能な限り避けて抽選します（固定席を除く）。\n\n⑦ 結果は写真に保存したり、共有できます。'
-                : '席替え Ver 2.0.0\n\niOS / Android 共通版\n\n従来の背景・机・フォントを引き継いでいます。縦画面・横画面・タブレットの画面サイズに合わせて配置が変わります。\n\n設定はこの端末内に保存されます。旧版から更新した場合、保存されている人数・名前・席配置・設定を初回起動時に引き継ぎます。旧版で保存されなかった固定席・抽選結果は復元できません。\n\n旧版のお知らせページには接続せず、この画面はオフラインで表示します。'}</Text>
-            </View>}
+            {(screen === 'usage' || screen === 'info') && <RemotePage key={screen} page={screen} />}
           </>}
           {busy && <ActivityIndicator accessibilityLabel="処理中" style={styles.spinner} />}
-        </ScrollView>
+        </View>
       </KeyboardAvoidingView>
     </SafeAreaView>
     <Modal visible={selectedSeat !== null} transparent animationType="fade" onRequestClose={() => setSelectedSeat(null)}>
@@ -307,37 +319,46 @@ function Main() {
 }
 
 const styles = StyleSheet.create({
-  flex: { flex: 1 }, background: { flex: 1 }, safe: { flex: 1, backgroundColor: 'rgba(255,255,255,0.45)' },
+  flex: { flex: 1, minHeight: 0 }, background: { flex: 1, minHeight: 0, overflow: 'hidden' },
+  backgroundImage: { width: '100%', height: '100%' },
+  safe: { flex: 1, minHeight: 0, backgroundColor: 'rgba(255,255,255,0.45)' },
   loading: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  page: { flexGrow: 1, padding: 16, width: '100%', maxWidth: 1200, alignSelf: 'center' },
+  page: { flex: 1, minHeight: 0, padding: 16, width: '100%', maxWidth: 1200, alignSelf: 'center' },
+  compactPage: { padding: 8 },
   version: { textAlign: 'right', fontFamily: 'Kazesawa', fontSize: 18 },
-  homeTitle: { flex: 1, minHeight: 180, justifyContent: 'center', alignItems: 'center' },
+  homeTitle: { flex: 1, minHeight: 0, justifyContent: 'center', alignItems: 'center' },
   hero: { fontFamily: 'Kazesawa', fontSize: 62, color: '#000' },
+  compactHero: { fontSize: 54 },
   homeActions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-around', gap: 12, paddingVertical: 16 },
   delete: { alignItems: 'flex-end', paddingTop: 24 },
   button: { minHeight: 44, paddingVertical: 10, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
   buttonText: { fontFamily: 'Bokutachi', color: '#1900ff', fontSize: 21, textAlign: 'center' },
+  compactButton: { minHeight: 40, paddingVertical: 6, paddingHorizontal: 8 },
+  compactButtonText: { fontSize: 18 },
   dim: { opacity: 0.4 }, header: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
   headerEnd: { width: 64 }, title: { flex: 1, fontFamily: 'Kazesawa', fontSize: 30, textAlign: 'center', color: '#000' },
+  compactHeader: { marginBottom: 4 },
+  compactTitle: { fontSize: 24 },
   center: { flex: 1, justifyContent: 'space-evenly', alignItems: 'center', gap: 24, paddingVertical: 24 },
+  compactCenter: { gap: 8, paddingVertical: 0 },
   label: { fontFamily: 'Kazesawa', fontSize: 18, color: '#000', textAlign: 'center', flexShrink: 1 },
   countRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 32 },
   countField: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   countLabel: { fontFamily: 'Kazesawa', fontSize: 25 },
   countInput: { width: 64, backgroundColor: '#fff', borderRadius: 4, borderWidth: 1, borderColor: '#aaa', fontSize: 26, textAlign: 'center', padding: 8, color: '#000' },
-  gridArea: { flex: 1, gap: 12 }, gridWide: { flexDirection: 'row' },
-  board: { flex: 1, minWidth: 0 }, resultBoard: { backgroundColor: '#fff' },
+  gridArea: { flex: 1, minHeight: 0, gap: 8 }, gridWide: { flexDirection: 'row' },
+  board: { flex: 1, minWidth: 0, minHeight: 0 }, resultBoard: { backgroundColor: '#fff' },
   gridControls: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 8 },
-  sideControls: { width: 180, flexDirection: 'column', justifyContent: 'space-evenly' },
+  sideControls: { width: 160, flexDirection: 'column', flexWrap: 'nowrap', justifyContent: 'space-evenly', gap: 4 },
   hint: { fontFamily: 'Kazesawa', fontSize: 14, textAlign: 'center', flexShrink: 1 },
   detailActions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', gap: 24 },
+  compactDetailActions: { gap: 8 },
   switches: { gap: 20 }, toggle: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   names: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 24, paddingBottom: 24 },
   nameGroup: { flexGrow: 1, flexBasis: 280, gap: 8 }, nameRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   number: { width: 48, fontFamily: 'Kazesawa' },
   nameInput: { flex: 1, minHeight: 44, borderWidth: 1, borderColor: '#aaa', borderRadius: 4, backgroundColor: '#fff', padding: 10, fontSize: 17, color: '#000' },
-  prose: { padding: 20, backgroundColor: 'rgba(255,255,255,0.85)', borderRadius: 6 },
-  body: { fontSize: 18, lineHeight: 30, color: '#000' }, spinner: { padding: 8 },
+  spinner: { position: 'absolute', bottom: 8, right: 8 },
   migrationBanner: { backgroundColor: 'rgba(255,255,255,0.95)', borderRadius: 6, padding: 12, marginBottom: 12 },
   scrim: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', alignItems: 'center', padding: 24 },
   dialog: { width: '100%', maxWidth: 480, maxHeight: '85%', padding: 20, backgroundColor: '#fff', borderRadius: 12, gap: 12 },

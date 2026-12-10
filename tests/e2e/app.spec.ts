@@ -1,20 +1,47 @@
 import { expect, test } from '@playwright/test';
+import type { Page } from '@playwright/test';
+
+async function expectNoPageScroll(page: Page) {
+  const bounds = await page.getByTestId('app-page').evaluate(element => ({
+    scrollHeight: element.scrollHeight,
+    height: element.clientHeight,
+    documentHeight: document.documentElement.scrollHeight,
+    viewportHeight: window.innerHeight,
+    width: element.scrollWidth,
+    viewportWidth: element.clientWidth,
+  }));
+  expect(bounds.scrollHeight).toBeLessThanOrEqual(bounds.height + 1);
+  expect(bounds.documentHeight).toBeLessThanOrEqual(bounds.viewportHeight + 1);
+  expect(bounds.width).toBeLessThanOrEqual(bounds.viewportWidth + 1);
+  for (const button of await page.getByTestId('app-page').getByRole('button').all()) {
+    const box = await button.boundingBox();
+    if (box) {
+      expect(box.y).toBeGreaterThanOrEqual(-1);
+      expect(box.y + box.height).toBeLessThanOrEqual(bounds.viewportHeight + 1);
+    }
+  }
+}
 
 test('人数・名前・固定席・抽選・回転・保存と復元', async ({ page }, testInfo) => {
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.goto('/');
   await expect(page.getByRole('button', { name: 'スタート', exact: true })).toBeVisible();
+  await expectNoPageScroll(page);
   await page.screenshot({ path: testInfo.outputPath('home.png') });
   await page.getByRole('button', { name: 'スタート', exact: true }).click();
   await page.getByLabel('男の人数').fill('2');
   await page.getByLabel('女の人数').fill('2');
+  await expectNoPageScroll(page);
   await page.getByRole('button', { name: '次へ', exact: true }).click();
   await expect(page.getByRole('heading', { name: '席の配置' })).toBeVisible();
+  await expectNoPageScroll(page);
   await page.screenshot({ path: testInfo.outputPath('layout.png') });
   await expect(page.getByRole('button', { name: /行.*列/ })).toHaveCount(48);
   await page.getByRole('button', { name: '次へ', exact: true }).click();
+  await expectNoPageScroll(page);
   await page.getByRole('button', { name: '次へ', exact: true }).click();
+  await expectNoPageScroll(page);
   await page.getByRole('button', { name: '名前の設定', exact: true }).click();
   await page.getByLabel('男1番の名前', { exact: true }).fill('太郎');
   await page.getByRole('button', { name: '完了', exact: true }).click();
@@ -25,12 +52,14 @@ test('人数・名前・固定席・抽選・回転・保存と復元', async ({
   await page.getByRole('button', { name: '完了', exact: true }).click();
   await page.getByRole('button', { name: '抽選', exact: true }).click();
   await expect(page.getByRole('heading', { name: '抽選結果' })).toBeVisible();
+  await expectNoPageScroll(page);
   await page.screenshot({ path: testInfo.outputPath('result.png') });
   await expect(page.getByLabel('1行1列、男の席、太郎、固定', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'もう一度', exact: true }).click();
   await expect(page.getByLabel('1行1列、男の席、太郎、固定', { exact: true })).toBeVisible();
   const viewport = page.viewportSize()!;
   await page.setViewportSize({ width: viewport.height, height: viewport.width });
+  await expectNoPageScroll(page);
   await expect(page.getByLabel('1行1列、男の席、太郎、固定', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'データを保存', exact: true }).click();
   await expect.poll(() => page.evaluate(() => localStorage.getItem('sekigae.cross-platform.v1'))).toBeTruthy();
@@ -43,4 +72,42 @@ test('人数・名前・固定席・抽選・回転・保存と復元', async ({
   await page.getByRole('button', { name: '抽選', exact: true }).click();
   await expect(page.getByLabel('1行1列、男の席、太郎、固定', { exact: true })).toBeVisible();
   expect(errors).toEqual([]);
+});
+
+test('48人の名前一覧だけがスクロールし、完了ボタンは固定される', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'スタート', exact: true }).click();
+  await page.getByLabel('男の人数').fill('24');
+  await page.getByLabel('女の人数').fill('24');
+  await page.getByRole('button', { name: '次へ', exact: true }).click();
+  await page.getByRole('button', { name: '次へ', exact: true }).click();
+  await page.getByRole('button', { name: '次へ', exact: true }).click();
+  await page.getByRole('button', { name: '名前の設定', exact: true }).click();
+  await expectNoPageScroll(page);
+  const list = page.getByTestId('name-list');
+  expect(await list.evaluate(element => element.scrollHeight > element.clientHeight)).toBe(true);
+  await page.getByLabel('女24番の名前', { exact: true }).fill('最後の人');
+  await expectNoPageScroll(page);
+  await expect(page.getByRole('button', { name: '完了', exact: true })).toBeInViewport();
+});
+
+test('席の連続切替で他の席や画面サイズは変化しない', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'スタート', exact: true }).click();
+  await page.getByRole('button', { name: '次へ', exact: true }).click();
+  const unchanged = page.getByRole('button', { name: '2行1列、男の席', exact: true });
+  const before = await unchanged.boundingBox();
+  await unchanged.evaluate(element => {
+    const events: string[] = [];
+    (window as unknown as { seatMutations: string[] }).seatMutations = events;
+    new MutationObserver(records => records.forEach(record => events.push(record.type)))
+      .observe(element, { attributes: true, childList: true, subtree: true, characterData: true });
+  });
+  for (let i = 0; i < 5; i++) {
+    await page.getByRole('button', { name: '1行1列、男の席', exact: true }).click();
+    await page.getByRole('button', { name: '1行1列、席なし', exact: true }).click();
+  }
+  expect(await unchanged.boundingBox()).toEqual(before);
+  expect(await page.evaluate(() => (window as unknown as { seatMutations: string[] }).seatMutations)).toEqual([]);
+  await expectNoPageScroll(page);
 });

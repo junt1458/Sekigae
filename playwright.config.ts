@@ -12,5 +12,8 @@ export default defineConfig({
     { name: 'phone-portrait', use: { viewport: { width: 390, height: 844 } } },
     { name: 'phone-landscape', use: { viewport: { width: 844, height: 390 } } },
     { name: 'tablet', use: { viewport: { width: 1024, height: 768 } } },
+    { name: 'small-landscape', use: { viewport: { width: 568, height: 320 } } },
+    { name: 'small-portrait', use: { viewport: { width: 320, height: 568 } } },
+    { name: 'duo-open', use: { viewport: { width: 720, height: 540 } } },
   ],
 });
