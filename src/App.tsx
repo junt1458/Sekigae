@@ -20,6 +20,8 @@ import { ResultExport } from './ResultExport';
 import { HomeVersion } from './HomeVersion';
 import { HomeTitle } from './HomeTitle';
 import { MODAL_SUPPORTED_ORIENTATIONS } from './modalPolicy';
+import { observeKeyboardVisibility } from './keyboardVisibility';
+import { KeyboardDismissArea } from './KeyboardDismissArea';
 
 type Screen = 'home' | 'count' | 'layout' | 'gender' | 'details' | 'names' | 'fixed' | 'drawing' | 'result' | 'usage' | 'info';
 const titles: Record<Screen, string> = {
@@ -91,6 +93,7 @@ function Main() {
   const [result, setResult] = useState<(string | null)[] | null>(null);
   const [selectedSeat, setSelectedSeat] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
+  const [keyboardVisible, setKeyboardVisible] = useState(() => Keyboard.isVisible());
   const [initializing, setInitializing] = useState(true);
   const [migrationAttempt, setMigrationAttempt] = useState(0);
   const [migrationError, setMigrationError] = useState<string | null>(null);
@@ -114,6 +117,7 @@ function Main() {
     const sub = BackHandler.addEventListener('hardwareBackPress', back);
     return () => sub.remove();
   }, [back]);
+  useEffect(() => observeKeyboardVisibility(Keyboard, Platform.OS, setKeyboardVisible), []);
   useEffect(() => {
     let active = true;
     setInitializing(true);
@@ -252,7 +256,9 @@ function Main() {
     <StatusBar hidden verticalBarBehaviorIOS="disabled" />
     <DeviceSafeArea testID="content-safe-area" style={styles.safe}
       edges={screen === 'home' ? ['right', 'left'] : undefined}>
-      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <KeyboardAvoidingView style={styles.flex} enabled={screen === 'names'}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <KeyboardDismissArea>
         <View testID="app-page" style={[styles.page, compact && styles.compactPage]}>
           {migrationError && <View style={styles.migrationBanner}>
             <Text accessibilityRole="alert" style={styles.hint}>{migrationError}{'\n'}旧データは変更していません。</Text>
@@ -272,13 +278,14 @@ function Main() {
             <View style={styles.delete}><Button title="データ削除" onPress={confirmDelete} disabled={busy} secondary /></View>
           </> : <>
             <View style={[styles.header, compact && styles.compactHeader]}><Button title="戻る" onPress={back} disabled={drawing} />
-              <Text accessibilityRole="header" onPress={Keyboard.dismiss} style={[styles.title, compact && styles.compactTitle]}>{titles[screen]}</Text><View style={styles.headerEnd} /></View>
+              <Text accessibilityRole="header" style={[styles.title, compact && styles.compactTitle]}>{titles[screen]}</Text><View style={styles.headerEnd} /></View>
             {screen === 'count' && <View style={[styles.center, compact && styles.compactCenter]}>
               <Text style={styles.label}>（合計{LIMIT}人まで）</Text>
               <View style={styles.countRow}>
                 {([['男', men, setMen], ['女', women, setWomen]] as const).map(([label, value, change]) =>
                   <View style={styles.countField} key={label}><Text style={styles.countLabel}>{label}:</Text>
                     <TextInput accessibilityLabel={`${label}の人数`} keyboardType="number-pad" maxLength={String(LIMIT).length}
+                      returnKeyType="done" submitBehavior="blurAndSubmit" onSubmitEditing={Keyboard.dismiss}
                       selectTextOnFocus value={value} onChangeText={change} style={styles.countInput} />
                     <Text style={styles.countLabel}>人</Text></View>)}
               </View>
@@ -345,29 +352,31 @@ function Main() {
             </View>}
             {screen === 'names' && <View style={styles.flex}>
               <ScrollView style={styles.flex} contentContainerStyle={styles.names} bounces={false}
-                keyboardShouldPersistTaps="handled" testID="name-list">
+                keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" testID="name-list">
                 {(['man', 'woman'] as Gender[]).map(gender => <View key={gender} style={styles.nameGroup}>
                 <Text style={styles.label}>{gender === 'man' ? '男' : '女'}</Text>
                 {settings.people.filter(p => p.gender === gender).map(person =>
                   <View key={person.id} style={styles.nameRow}><Text style={styles.number}>{person.number}番</Text>
                     <TextInput accessibilityLabel={`${gender === 'man' ? '男' : '女'}${person.number}番の名前`}
+                      returnKeyType="done" submitBehavior="blurAndSubmit" onSubmitEditing={Keyboard.dismiss}
                       value={person.name} maxLength={40} style={styles.nameInput}
                       onChangeText={name => setSettings(s => ({ ...s, people: s.people.map(p => p.id === person.id ? { ...p, name } : p) }))} />
                   </View>)}
                 </View>)}
               </ScrollView>
-              <View style={styles.footerActions}>
+              {!keyboardVisible && <View style={styles.footerActions}>
               <Button title="設定を保存" onPress={() => void save()} disabled={busy} />
               <Button title="完了" disabled={busy} onPress={() => {
                 setSettings(s => ({ ...s, people: s.people.map(p => ({ ...p, name: p.name.trim() || `${p.number}番` })) }));
                 setScreen('details');
               }} />
-              </View>
+              </View>}
             </View>}
             {(screen === 'usage' || screen === 'info') && <RemotePage key={screen} page={screen} />}
           </>}
           {busy && <ActivityIndicator accessibilityLabel="処理中" style={styles.spinner} />}
         </View>
+        </KeyboardDismissArea>
       </KeyboardAvoidingView>
     </DeviceSafeArea>
     {screen === 'home' && <HomeTitle width={width} height={height} />}

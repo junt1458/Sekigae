@@ -17,6 +17,7 @@
     },
     "android": {
       "package": "net.junki_t.sekigae",
+      "softwareKeyboardLayoutMode": "pan",
       "versionCode": 2
     },
     "plugins": [

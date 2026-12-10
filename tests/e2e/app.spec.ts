@@ -3,6 +3,38 @@ import type { Locator, Page } from '@playwright/test';
 import { homeArtworkLayout } from '../../src/homeArtworkLayout';
 import titleArtwork from '../../src/titleArtwork.json';
 
+test('人数・名前の入力はEnterや入力欄外のタップで終了でき、別欄への移動も妨げない', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'スタート', exact: true }).click();
+  const men = page.getByLabel('男の人数'), women = page.getByLabel('女の人数');
+  await men.fill('2');
+  await men.press('Enter');
+  await expect(men).not.toBeFocused();
+  await men.click();
+  await women.click();
+  await expect(women).toBeFocused();
+  await women.fill('0');
+  await page.getByText('（合計144人まで）', { exact: true }).click();
+  await expect(women).not.toBeFocused();
+  await men.click();
+  await page.getByRole('button', { name: '次へ', exact: true }).click();
+  await expect(page.getByRole('heading', { name: '席の配置', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '次へ', exact: true }).click();
+  await page.getByRole('button', { name: '次へ', exact: true }).click();
+  await page.getByRole('button', { name: '名前の設定', exact: true }).click();
+  const first = page.getByLabel('男1番の名前', { exact: true });
+  const second = page.getByLabel('男2番の名前', { exact: true });
+  await first.fill('田中');
+  await first.press('Enter');
+  await expect(first).not.toBeFocused();
+  await first.click();
+  await second.click();
+  await expect(second).toBeFocused();
+  await page.getByText('1番', { exact: true }).click();
+  await expect(second).not.toBeFocused();
+  await expect(first).toHaveValue('田中');
+});
+
 async function expectNoPageScroll(page: Page) {
   const bounds = await page.getByTestId('app-page').evaluate(element => ({
     scrollHeight: element.scrollHeight,
