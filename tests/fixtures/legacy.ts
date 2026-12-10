@@ -1,4 +1,4 @@
-import { LIMIT } from '../../src/model';
+import { LEGACY_SEAT_COUNT as LIMIT } from '../../src/model';
 
 export function iosFixture() {
   const enabled = Array<boolean>(LIMIT).fill(false);

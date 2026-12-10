@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { convertLegacy, legacySeatIndex } from '../src/legacy/convert';
 import { DATA_KEY, MIGRATION_KEY, migrateLegacy } from '../src/legacy/migrate';
-import { buildSavedData, createSettings, draw, LIMIT, parseSaved, resizeArrangement } from '../src/model';
+import { buildSavedData, createSettings, draw, LEGACY_SEAT_COUNT as LIMIT, parseSaved, resizeArrangement } from '../src/model';
 import { androidFixture, iosFixture } from './fixtures/legacy';
 
 class MemoryStorage {
@@ -12,7 +12,7 @@ class MemoryStorage {
 }
 const converted = (fixture: unknown) => convertLegacy(JSON.stringify(fixture))!;
 
-test('寸法なしの共通版v1/v2を6×8へ補完し、明示保存後にv3を再読込する', async () => {
+test('寸法なしの共通版v1/v2を6×8へ補完し、明示保存後にv4を再読込する', async () => {
   for (const version of [1, 2]) {
     const storage = new MemoryStorage();
     const { columns: _columns, rows: _rows, ...settings } = createSettings(2, 2);
@@ -26,7 +26,7 @@ test('寸法なしの共通版v1/v2を6×8へ補完し、明示保存後にv3を
     assert.equal(await storage.getItem(DATA_KEY), raw);
     const resized = resizeArrangement(first.saved.settings, null, 8, 6);
     const saved = buildSavedData(resized.settings, resized.result);
-    assert.equal(saved.version, 3);
+    assert.equal(saved.version, 4);
     await storage.setItem(DATA_KEY, JSON.stringify(saved));
     const second = await migrateLegacy(storage, async () => { throw new Error('must not import legacy'); });
     assert.deepEqual(second.saved, saved);
@@ -36,6 +36,20 @@ test('寸法なしの共通版v1/v2を6×8へ補完し、明示保存後にv3を
       { ...saved, settings: { ...saved.settings, rows: 7 } },
     ]) assert.throws(() => parseSaved(JSON.stringify(broken)));
   }
+});
+
+test('v3の可変配置を保持してv4へ保存でき、旧形式の人数上限は変更しない', async () => {
+  const settings = createSettings(24, 24, 8, 6);
+  const old = { version: 3, settings, result: draw(settings) };
+  const storage = new MemoryStorage();
+  await storage.setItem(DATA_KEY, JSON.stringify(old));
+  const restored = await migrateLegacy(storage, async () => { throw new Error('must not import legacy'); });
+  assert.deepEqual(restored.saved, old);
+  const saved = buildSavedData(restored.saved!.settings, restored.saved!.result);
+  assert.equal(saved.version, 4);
+  const large = buildSavedData(createSettings(144, 0), null);
+  assert.equal(parseSaved(JSON.stringify(large)).settings.people.length, 144);
+  assert.throws(() => parseSaved(JSON.stringify({ ...large, version: 3 })));
 });
 
 test('iOSの人数・名前・回転・配置を変換し、右から左の席番号を補正する', () => {

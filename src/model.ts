@@ -1,7 +1,8 @@
-export const LIMIT = 48;
 export const COLUMNS = 6;
 export const ROWS = 8;
 export const MAX_GRID_DIMENSION = 12;
+export const LEGACY_SEAT_COUNT = COLUMNS * ROWS;
+export const LIMIT = MAX_GRID_DIMENSION * MAX_GRID_DIMENSION;
 export type Gender = 'man' | 'woman';
 export type SeatGender = Gender | 'any';
 export type Person = { id: string; gender: Gender; name: string; number: number };
@@ -15,14 +16,14 @@ export type Settings = {
   rotated: boolean;
   previous: (string | null)[];
 };
-export type SavedData = { version: 1 | 2 | 3; settings: Settings; result: (string | null)[] | null };
+export type SavedData = { version: 1 | 2 | 3 | 4; settings: Settings; result: (string | null)[] | null };
 
 export function validGridDimensions(columns: number, rows: number): boolean {
   return [columns, rows].every(value => Number.isInteger(value) && value >= 1 && value <= MAX_GRID_DIMENSION);
 }
 
 export function fitGridToPeople(columns: number, rows: number, count: number) {
-  if (!Number.isInteger(count) || count < 1 || count > LIMIT) throw new Error('人数は合計1〜48人で入力してください。');
+  if (!Number.isInteger(count) || count < 1 || count > LIMIT) throw new Error(`人数は合計1〜${LIMIT}人で入力してください。`);
   if (!validGridDimensions(columns, rows)) throw new Error('行・列の設定が正しくありません。');
   const nextRows = Math.max(rows, Math.min(MAX_GRID_DIMENSION, Math.ceil(count / columns)));
   return { columns: Math.max(columns, Math.ceil(count / nextRows)), rows: nextRows };
@@ -87,7 +88,7 @@ export function buildSavedData(settings: Settings, result: (string | null)[] | n
   // for display. Never invent a draw just to save a not-yet-drawn configuration.
   const previous = result ?? settings.previous;
   return {
-    version: 3,
+    version: 4,
     settings: {
       ...settings,
       people: settings.people.map(person => ({ ...person, name: person.name.trim() || `${person.number}番` })),
@@ -97,10 +98,13 @@ export function buildSavedData(settings: Settings, result: (string | null)[] | n
   };
 }
 
-export function createSettings(men: number, women: number, columns = COLUMNS, rows = ROWS): Settings {
+export function createSettings(men: number, women: number, columns?: number, rows?: number): Settings {
   if (![men, women].every(n => Number.isInteger(n) && n >= 0) || men + women < 1 || men + women > LIMIT) {
-    throw new Error('人数は合計1〜48人で入力してください。');
+    throw new Error(`人数は合計1〜${LIMIT}人で入力してください。`);
   }
+  const dimensions = columns === undefined && rows === undefined ? fitGridToPeople(COLUMNS, ROWS, men + women) :
+    { columns: columns ?? COLUMNS, rows: rows ?? ROWS };
+  columns = dimensions.columns; rows = dimensions.rows;
   if (!validGridDimensions(columns, rows)) throw new Error('行・列はそれぞれ1〜12で設定してください。');
   if (columns * rows < men + women) throw new Error('席の数を人数以上にしてください。');
   const people: Person[] = [];
@@ -119,6 +123,7 @@ export function createSettings(men: number, women: number, columns = COLUMNS, ro
 
 export function validate(settings: Settings): string | null {
   const { seats, people } = settings;
+  if (people.length < 1 || people.length > LIMIT) return `人数は合計1〜${LIMIT}人で入力してください。`;
   if (!validGridDimensions(settings.columns, settings.rows) ||
       seats.length !== settings.columns * settings.rows || settings.previous.length !== seats.length) return '席の行・列の設定が正しくありません。';
   if (seats.filter(s => s.enabled).length !== people.length) return '使用する席の数と人数があっていません。';
@@ -190,14 +195,14 @@ export function draw(settings: Settings, random = Math.random): (string | null)[
 
 export function parseSaved(raw: string): SavedData {
   let data = JSON.parse(raw) as SavedData;
-  if (![1, 2, 3].includes(data?.version) || !data.settings || !Array.isArray(data.settings.people) ||
+  if (![1, 2, 3, 4].includes(data?.version) || !data.settings || !Array.isArray(data.settings.people) ||
       !Array.isArray(data.settings.seats) || !Array.isArray(data.settings.previous) ||
       typeof data.settings.colored !== 'boolean' || typeof data.settings.rotated !== 'boolean') {
     throw new Error('保存データの形式が正しくありません。');
   }
   // v1/v2 used an implicit 6×8 grid. Normalize in memory without writing to
-  // storage; the next explicit save emits v3 under the same existing key.
-  if (data.version !== 3) data = { ...data, settings: { ...data.settings, columns: COLUMNS, rows: ROWS } };
+  // storage; the next explicit save emits v4 under the same existing key.
+  if (data.version < 3) data = { ...data, settings: { ...data.settings, columns: COLUMNS, rows: ROWS } };
   const count = data.settings.columns * data.settings.rows;
   if (!validGridDimensions(data.settings.columns, data.settings.rows) ||
       data.settings.seats.length !== count || data.settings.previous.length !== count) {
@@ -206,7 +211,7 @@ export function parseSaved(raw: string): SavedData {
   const { people, seats, previous } = data.settings;
   const ids = new Set(people.map(p => p?.id));
   const validId = (id: unknown) => id === null || (typeof id === 'string' && ids.has(id));
-  if (people.length < 1 || people.length > LIMIT || ids.size !== people.length ||
+  if (people.length < 1 || people.length > (data.version < 4 ? LEGACY_SEAT_COUNT : LIMIT) || ids.size !== people.length ||
       people.some(p => !p || typeof p.id !== 'string' || typeof p.name !== 'string' ||
         !['man', 'woman'].includes(p.gender) || !Number.isInteger(p.number) || p.number < 1) ||
       seats.some(s => !s || typeof s.enabled !== 'boolean' ||

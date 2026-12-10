@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildSavedData, createSettings, draw, nextSeatGender, parseSaved, seatAccepts, validate } from '../src/model';
+import { buildSavedData, createSettings, draw, LIMIT, nextSeatGender, parseSaved, seatAccepts, validate } from '../src/model';
 
 test('席は男→女→どちらでも→男の順で切り替わる', () => {
   assert.equal(nextSeatGender('man'), 'woman');
@@ -8,7 +8,7 @@ test('席は男→女→どちらでも→男の順で切り替わる', () => {
   assert.equal(nextSeatGender('any'), 'man');
 });
 test('全席混合でも人数・一人一席・前回回避を満たす', () => {
-  for (let count = 1; count <= 48; count++) {
+  for (let count = 1; count <= LIMIT; count++) {
     for (const men of [0, Math.floor(count / 2), count]) {
       const settings = createSettings(men, count - men);
       settings.seats.forEach(seat => { seat.gender = 'any'; });
@@ -59,7 +59,7 @@ test('v1/v2保存の混合席を読み込み、現行形式でも保存・再読
   assert.deepEqual(parseSaved(JSON.stringify(old)), old);
   settings.seats.forEach(seat => { seat.gender = 'any'; });
   const saved = buildSavedData(settings, draw(settings));
-  assert.equal(saved.version, 3);
+  assert.equal(saved.version, 4);
   assert.deepEqual(parseSaved(JSON.stringify(saved)), saved);
   const { columns: _columns, rows: _rows, ...oldSettings } = saved.settings;
   const v2 = parseSaved(JSON.stringify({ ...saved, version: 2, settings: oldSettings }));

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { homeArtworkLayout } from '../../src/homeArtworkLayout';
 import titleArtwork from '../../src/titleArtwork.json';
 
@@ -52,6 +52,19 @@ async function expectA4Preview(page: Page) {
       preview.x + preview.width <= frame.x + frame.width + 1 &&
       preview.y + preview.height <= frame.y + frame.height + 1;
   }).toBe(true);
+}
+
+async function expectSeatTextFits(scope: Locator) {
+  await expect.poll(() => scope.getByTestId('seat-name').evaluateAll(elements => elements.flatMap(element => {
+    const seat = element.closest('[aria-label]');
+    if (!seat) return ['missing seat'];
+    const text = element.getBoundingClientRect(), cell = seat.getBoundingClientRect();
+    const outside = text.left < cell.left - 1 || text.right > cell.right + 1 ||
+      text.top < cell.top - 1 || text.bottom > cell.bottom + 1;
+    const clippedNumber = /^\d+番$/.test(element.textContent || '') &&
+      (element.scrollWidth > element.clientWidth + 1 || element.scrollHeight > element.clientHeight + 1);
+    return outside || clippedNumber ? [`${element.textContent}: ${JSON.stringify({ text, cell, clippedNumber })}`] : [];
+  }))).toEqual([]);
 }
 
 test('人数・名前・固定席・抽選・回転・保存と復元', async ({ page }, testInfo) => {
@@ -185,6 +198,46 @@ test('48人の名前一覧だけがスクロールし、完了ボタンは固定
   await expect(page.getByRole('button', { name: '完了', exact: true })).toBeInViewport();
 });
 
+test('144人・12×12の番号、長い名前、固定表示は回転後も席内に収まりA4にも反映する', async ({ page }) => {
+  const longName = '非常に長い名前'.repeat(6).slice(0, 40);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'スタート', exact: true }).click();
+  await page.getByLabel('男の人数').fill('144');
+  await page.getByLabel('女の人数').fill('0');
+  await page.getByRole('button', { name: '次へ', exact: true }).click();
+  await expect(page.getByRole('button', { name: /行.*列、/ })).toHaveCount(144);
+  await expect(page.getByRole('button', { name: '列を増やす', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: '行を増やす', exact: true })).toBeDisabled();
+  await page.getByRole('button', { name: '次へ', exact: true }).click();
+  await page.getByRole('button', { name: '次へ', exact: true }).click();
+  await page.getByRole('button', { name: '名前の設定', exact: true }).click();
+  await page.getByLabel('男1番の名前', { exact: true }).fill(longName);
+  await page.getByRole('button', { name: '完了', exact: true }).click();
+  await page.getByRole('button', { name: '席固定の設定', exact: true }).click();
+  await page.getByRole('button', { name: '1行1列、男の席', exact: true }).click();
+  await page.getByRole('button', { name: `1番 ${longName}`, exact: true }).click();
+  await page.getByRole('button', { name: '完了', exact: true }).click();
+  await page.getByRole('button', { name: '設定を保存', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => {
+    const saved = JSON.parse(localStorage.getItem('sekigae.cross-platform.v1') || 'null');
+    return saved?.version === 4 && saved.settings.people.length === 144;
+  })).toBe(true);
+  await page.getByRole('button', { name: '抽選', exact: true }).click();
+  await expect(page.getByRole('heading', { name: '抽選結果', exact: true })).toBeVisible();
+  await expect(page.getByTestId('seat-name')).toHaveCount(144);
+  await expectSeatTextFits(page.getByTestId('seat-grid'));
+  await expectNoPageScroll(page);
+  const viewport = page.viewportSize()!;
+  await page.setViewportSize({ width: viewport.height, height: viewport.width });
+  await expectSeatTextFits(page.getByTestId('seat-grid'));
+  await page.setViewportSize(viewport);
+  await expectSeatTextFits(page.getByTestId('seat-grid'));
+  await page.getByRole('button', { name: '写真に保存', exact: true }).click();
+  await expectA4Preview(page);
+  await expectSeatTextFits(page.getByTestId('export-preview'));
+  await expect(page.getByTestId('export-preview').getByTestId('seat-name')).toHaveCount(144);
+});
+
 test('名前入力後、抽選せず保存して明示的に読み込み直せる', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'スタート', exact: true }).click();
@@ -232,7 +285,7 @@ test('男・女・どちらでもを切り替え、混合席へ女性を固定�
   await page.getByRole('button', { name: '設定を保存', exact: true }).click();
   await expect.poll(() => page.evaluate(() => {
     const saved = JSON.parse(localStorage.getItem('sekigae.cross-platform.v1') || 'null');
-    return saved?.version === 3 && saved.settings.seats[1].gender === 'any' && saved.settings.seats[1].fixed === 'woman-1';
+    return saved?.version === 4 && saved.settings.seats[1].gender === 'any' && saved.settings.seats[1].fixed === 'woman-1';
   })).toBe(true);
   await page.getByRole('button', { name: '抽選', exact: true }).click();
   await expect(page.getByLabel('2行1列、どちらでもの席、1番、固定', { exact: true })).toBeVisible();
@@ -253,7 +306,7 @@ test('行・列を増減して抽選前に保存し、読込・A4出力へ反映
   await page.getByRole('button', { name: '設定を保存', exact: true }).click();
   await expect.poll(() => page.evaluate(() => {
     const saved = JSON.parse(localStorage.getItem('sekigae.cross-platform.v1') || 'null');
-    return saved?.version === 3 && saved.settings.columns === 7 && saved.settings.rows === 7;
+    return saved?.version === 4 && saved.settings.columns === 7 && saved.settings.rows === 7;
   })).toBe(true);
   await page.reload();
   await page.getByRole('button', { name: 'スタート', exact: true }).click();

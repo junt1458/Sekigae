@@ -3,9 +3,9 @@ import test from 'node:test';
 import { createSettings, draw, LIMIT, parseSaved, Settings, validate } from '../src/model';
 
 function checkAssignment(settings: Settings, result: (string | null)[]) {
-  assert.equal(result.length, LIMIT);
+  assert.equal(result.length, settings.seats.length);
   assert.equal(new Set(result.filter(Boolean)).size, settings.people.length);
-  for (let i = 0; i < LIMIT; i++) {
+  for (let i = 0; i < settings.seats.length; i++) {
     const seat = settings.seats[i];
     if (!seat.enabled) assert.equal(result[i], null);
     else {
@@ -15,11 +15,12 @@ function checkAssignment(settings: Settings, result: (string | null)[]) {
   }
 }
 
-test('人数は1〜48人・整数のみ', () => {
-  for (const [m, w] of [[0, 0], [-1, 2], [49, 0], [1.5, 2], [NaN, 1]]) {
+test('人数は1〜144人・整数のみ', () => {
+  for (const [m, w] of [[0, 0], [-1, 2], [LIMIT + 1, 0], [1.5, 2], [NaN, 1]]) {
     assert.throws(() => createSettings(m, w));
   }
   assert.equal(createSettings(0, 48).people.length, 48);
+  assert.equal(createSettings(0, LIMIT).people.length, LIMIT);
 });
 test('すべての人数構成で重複なく男女の条件を満たす', () => {
   for (let count = 1; count <= LIMIT; count++) {
@@ -30,7 +31,7 @@ test('すべての人数構成で重複なく男女の条件を満たす', () =>
       settings.previous = first;
       const second = draw(settings);
       checkAssignment(settings, second);
-      for (let i = 0; i < LIMIT; i++) {
+      for (let i = 0; i < settings.seats.length; i++) {
         const groupSize = settings.seats[i].gender === 'man' ? men : count - men;
         if (settings.seats[i].enabled && groupSize > 1) assert.notEqual(first[i], second[i]);
       }

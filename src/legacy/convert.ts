@@ -1,4 +1,4 @@
-import { COLUMNS, LIMIT, parseSaved, Person, ROWS, SavedData, Settings } from '../model';
+import { COLUMNS, LEGACY_SEAT_COUNT as LIMIT, parseSaved, Person, ROWS, SavedData, Settings } from '../model';
 
 type Values = Record<string, unknown>;
 type LegacyPerson = { allNumber: number; person: Person };

@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildSavedData, createSettings, draw, fitGridToPeople, isValidResult, parseSaved, resizeArrangement, validate } from '../src/model';
+import { buildSavedData, createSettings, draw, fitGridToPeople, isValidResult, LIMIT, parseSaved, resizeArrangement, validate } from '../src/model';
 import { exportLayout } from '../src/exportLayout';
 
-test('1〜12行・列の全組合せで人数上限48を保持し、重複なく抽選できる', () => {
+test('1〜12行・列の全組合せで人数上限144を保持し、重複なく抽選できる', () => {
   for (let columns = 1; columns <= 12; columns++) {
     for (let rows = 1; rows <= 12; rows++) {
-      const count = Math.min(48, columns * rows);
+      const count = Math.min(LIMIT, columns * rows);
       const settings = createSettings(Math.floor(count / 2), count - Math.floor(count / 2), columns, rows);
       const result = draw(settings);
       assert.equal(result.length, columns * rows);
@@ -17,7 +17,7 @@ test('1〜12行・列の全組合せで人数上限48を保持し、重複なく
   }
   for (const size of [0, 13, 2.5, NaN]) assert.throws(() => createSettings(1, 1, size, 8));
   assert.throws(() => createSettings(1, 1, 1, 1));
-  assert.throws(() => createSettings(25, 24, 12, 12));
+  assert.throws(() => createSettings(LIMIT, 1, 12, 12));
 });
 test('拡張しても固定席と実際の履歴・結果の物理位置を維持する', () => {
   const settings = createSettings(10, 10);
@@ -61,7 +61,8 @@ test('人数変更で容量が不足するときだけ既存寸法を拡張す�
   assert.deepEqual(fitGridToPeople(7, 7, 30), { columns: 7, rows: 7 });
   assert.deepEqual(fitGridToPeople(2, 2, 20), { columns: 2, rows: 10 });
   assert.deepEqual(fitGridToPeople(1, 1, 48), { columns: 4, rows: 12 });
-  assert.throws(() => fitGridToPeople(1, 1, 49));
+  assert.deepEqual(fitGridToPeople(1, 1, LIMIT), { columns: 12, rows: 12 });
+  assert.throws(() => fitGridToPeople(1, 1, LIMIT + 1));
 });
 test('可変グリッドでも3方式の書出し範囲が行・列の設定に追従する', () => {
   const settings = createSettings(24, 24, 12, 4);

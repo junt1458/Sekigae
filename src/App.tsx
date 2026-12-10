@@ -8,7 +8,7 @@ import { useFonts } from 'expo-font';
 import { useAssets } from 'expo-asset';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { buildSavedData, createSettings, draw, fitGridToPeople, Gender, MAX_GRID_DIMENSION, nextSeatGender,
+import { buildSavedData, createSettings, draw, fitGridToPeople, Gender, LIMIT, MAX_GRID_DIMENSION, nextSeatGender,
   resizeArrangement, seatAccepts, Settings, validate } from './model';
 import { deleteData, initializeStorage, loadData, saveData } from './storage';
 import { SeatGrid } from './SeatGrid';
@@ -274,11 +274,11 @@ function Main() {
             <View style={[styles.header, compact && styles.compactHeader]}><Button title="戻る" onPress={back} disabled={drawing} />
               <Text accessibilityRole="header" onPress={Keyboard.dismiss} style={[styles.title, compact && styles.compactTitle]}>{titles[screen]}</Text><View style={styles.headerEnd} /></View>
             {screen === 'count' && <View style={[styles.center, compact && styles.compactCenter]}>
-              <Text style={styles.label}>（合計48人まで）</Text>
+              <Text style={styles.label}>（合計{LIMIT}人まで）</Text>
               <View style={styles.countRow}>
                 {([['男', men, setMen], ['女', women, setWomen]] as const).map(([label, value, change]) =>
                   <View style={styles.countField} key={label}><Text style={styles.countLabel}>{label}:</Text>
-                    <TextInput accessibilityLabel={`${label}の人数`} keyboardType="number-pad" maxLength={2}
+                    <TextInput accessibilityLabel={`${label}の人数`} keyboardType="number-pad" maxLength={String(LIMIT).length}
                       selectTextOnFocus value={value} onChangeText={change} style={styles.countInput} />
                     <Text style={styles.countLabel}>人</Text></View>)}
               </View>
