@@ -27,5 +27,5 @@ const styles = StyleSheet.create({
   container: { flex: 1, minHeight: 0, backgroundColor: '#fff' },
   toolbar: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 12 },
   button: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 8 },
-  link: { fontFamily: 'Bokutachi', color: '#1900ff', fontSize: 17 },
+  link: { fontFamily: 'BokutachinoGothic', color: '#1900ff', fontSize: 17 },
 });

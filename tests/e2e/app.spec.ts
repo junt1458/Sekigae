@@ -64,6 +64,9 @@ test('人数・名前・固定席・抽選・回転・保存と復元', async ({
   const title = page.getByTestId('home-title-text');
   await expect(title).toHaveCSS('color', 'rgb(248, 248, 240)');
   await expect(title).toHaveCSS('font-weight', '400');
+  await expect(title).toHaveCSS('font-family', /Kazesawa-Bold/);
+  expect(await page.evaluate(() => [...document.fonts].some(face =>
+    face.family.replace(/["']/g, '') === 'Kazesawa-Bold' && face.status === 'loaded'))).toBe(true);
   const titleFrame = await page.getByTestId('home-blackboard-title').boundingBox();
   expect(titleFrame!.x).toBeCloseTo(board.left, 0);
   expect(titleFrame!.y).toBeCloseTo(board.top, 0);
@@ -72,6 +75,10 @@ test('人数・名前・固定席・抽選・回転・保存と復元', async ({
   expect(textFrame!.y + textFrame!.height).toBeLessThanOrEqual(titleFrame!.y + titleFrame!.height + 1);
   await expect(page.getByRole('button', { name: 'スタート', exact: true }).getByText('スタート', { exact: true }))
     .toHaveCSS('font-size', '25px');
+  await expect(page.getByRole('button', { name: 'スタート', exact: true }).getByText('スタート', { exact: true }))
+    .toHaveCSS('font-family', /BokutachinoGothic/);
+  await expect(page.getByRole('button', { name: 'データ削除', exact: true }).getByText('データ削除', { exact: true }))
+    .toHaveCSS('font-size', '18px');
   const deleteButton = await page.getByRole('button', { name: 'データ削除', exact: true }).boundingBox();
   expect(deleteButton!.x + deleteButton!.width / 2).toBeLessThan(page.viewportSize()!.width / 2);
   await page.screenshot({ path: testInfo.outputPath('home.png') });
@@ -136,6 +143,17 @@ test('人数・名前・固定席・抽選・回転・保存と復元', async ({
   await page.getByRole('button', { name: '前回のデータを読み込む', exact: true }).click();
   await expect(page.getByText('4/4', { exact: true })).toBeVisible();
   expect(errors).toEqual([]);
+});
+
+test('タイトル書体の読込失敗を標準フォントで隠さず、再試行できる', async ({ page }) => {
+  await page.route('**/*Kazesawa-Bold*.ttf', route => route.abort());
+  await page.goto('/');
+  await expect(page.getByText('フォントを読み込めませんでした。', { exact: true })).toBeVisible();
+  await expect(page.getByTestId('home-title-text')).toHaveCount(0);
+  await page.unroute('**/*Kazesawa-Bold*.ttf');
+  await page.getByRole('button', { name: '再試行', exact: true }).click();
+  await expect(page.getByTestId('home-title-text')).toBeVisible();
+  await expect(page.getByTestId('home-title-text')).toHaveCSS('font-family', /Kazesawa-Bold/);
 });
 
 test('48人の名前一覧だけがスクロールし、完了ボタンは固定される', async ({ page }) => {

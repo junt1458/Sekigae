@@ -110,13 +110,13 @@ export function ResultExport({ settings, result, share, onClose }: {
 
 const styles = StyleSheet.create({
   dialog: { width: '100%', height: '100%', backgroundColor: '#fff', padding: 8, gap: 8 },
-  title: { fontFamily: 'Kazesawa', fontSize: 20, textAlign: 'center' },
+  title: { fontFamily: 'Kazesawa-Bold', fontSize: 20, textAlign: 'center' },
   body: { flex: 1, minHeight: 0, flexDirection: 'row', gap: 8 },
   previewArea: { flex: 1, minWidth: 0, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', backgroundColor: '#eee' },
   canvas: { backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
   options: { width: '40%', maxWidth: 300, justifyContent: 'space-evenly', gap: 4 },
   colorOptions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center' },
   button: { minHeight: 36, justifyContent: 'center', padding: 4 },
-  link: { color: '#1900ff', fontFamily: 'Bokutachi', fontSize: 16, textAlign: 'center' },
+  link: { color: '#1900ff', fontFamily: 'BokutachinoGothic', fontSize: 16, textAlign: 'center' },
   hint: { fontSize: 12, textAlign: 'center', flexShrink: 1 },
 });

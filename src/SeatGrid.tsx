@@ -77,9 +77,9 @@ const styles = StyleSheet.create({
   row: { flex: 1, flexDirection: 'row', gap: 4, minHeight: 0 },
   seat: { flex: 1, minWidth: 0, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', padding: 3 },
   aisle: { marginRight: 12 },
-  name: { fontFamily: 'Bokutachi', fontSize: 16, color: '#000', textAlign: 'center' },
+  name: { fontFamily: 'BokutachinoGothic', fontSize: 16, color: '#000', textAlign: 'center' },
   fixed: { position: 'absolute', top: 0, right: 2, fontSize: 8, color: '#44311d' },
-  front: { textAlign: 'center', fontFamily: 'Kazesawa', fontSize: 17, paddingTop: 3, color: '#000' },
+  front: { textAlign: 'center', fontFamily: 'Kazesawa-Bold', fontSize: 17, paddingTop: 3, color: '#000' },
   rotated: { transform: [{ rotate: '180deg' }] },
   pressed: { opacity: 0.6 },
 });

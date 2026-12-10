@@ -35,11 +35,12 @@ function message(error: unknown) {
   Alert.alert('確認', error instanceof Error ? error.message : '処理に失敗しました。もう一度お試しください。');
 }
 const CompactContext = createContext(false);
-function Button({ title, onPress, disabled = false }: { title: string; onPress: () => void; disabled?: boolean }) {
+function Button({ title, onPress, disabled = false, secondary = false }:
+  { title: string; onPress: () => void; disabled?: boolean; secondary?: boolean }) {
   const compact = useContext(CompactContext);
   return <Pressable accessibilityRole="button" disabled={disabled} onPress={() => { Keyboard.dismiss(); onPress(); }}
     style={({ pressed }) => [styles.button, compact && styles.compactButton, (pressed || disabled) && styles.dim]}>
-    <Text style={styles.buttonText}>{title}</Text>
+    <Text style={[styles.buttonText, secondary && styles.secondaryButtonText]}>{title}</Text>
   </Pressable>;
 }
 function Toggle({ label, value, onChange, testID }: { label: string; value: boolean; onChange: (v: boolean) => void; testID: string }) {
@@ -62,11 +63,22 @@ function GridDimension({ label, value, onChange }: { label: '列' | '行'; value
 
 export default function App() {
   useAdaptiveOrientation();
+  const [attempt, setAttempt] = useState(0);
+  return <LoadedApp key={attempt} onRetry={() => setAttempt(current => current + 1)} />;
+}
+
+function LoadedApp({ onRetry }: { onRetry: () => void }) {
   const [images, imageError] = useAssets(PRELOAD_IMAGES);
   const [fonts, fontError] = useFonts({
-    Bokutachi: require('../assets/bokutachi.otf'),
-    Kazesawa: require('../assets/Kazesawa-Bold.ttf'),
+    'BokutachinoGothic': require('../assets/bokutachi.otf'),
+    'Kazesawa-Bold': require('../assets/Kazesawa-Bold.ttf'),
   });
+  if (fontError) return <View style={[styles.loading, { padding: 24, gap: 16 }]}>
+    <Text accessibilityRole="alert" style={{ color: '#000', fontSize: 18 }}>フォントを読み込めませんでした。</Text>
+    <Pressable accessibilityRole="button" onPress={onRetry} style={styles.button}>
+      <Text style={{ color: '#1900ff', fontSize: 25 }}>再試行</Text>
+    </Pressable>
+  </View>;
   if ((!fonts && !fontError) || (!images && !imageError)) return <View style={styles.loading}><ActivityIndicator accessibilityLabel="読み込み中" /></View>;
   return <SafeAreaProvider><DeviceRegionsProvider><Main /></DeviceRegionsProvider></SafeAreaProvider>;
 }
@@ -257,7 +269,7 @@ function Main() {
               <Button title="スタート" onPress={startNew} disabled={busy} />
               <Button title="お知らせ" onPress={() => setScreen('info')} />
             </View>
-            <View style={styles.delete}><Button title="データ削除" onPress={confirmDelete} disabled={busy} /></View>
+            <View style={styles.delete}><Button title="データ削除" onPress={confirmDelete} disabled={busy} secondary /></View>
           </> : <>
             <View style={[styles.header, compact && styles.compactHeader]}><Button title="戻る" onPress={back} disabled={drawing} />
               <Text accessibilityRole="header" onPress={Keyboard.dismiss} style={[styles.title, compact && styles.compactTitle]}>{titles[screen]}</Text><View style={styles.headerEnd} /></View>
@@ -391,24 +403,25 @@ const styles = StyleSheet.create({
   homeActions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-around', gap: 12, paddingVertical: 8 },
   delete: { alignItems: 'flex-start', paddingTop: 8, paddingLeft: 16, paddingBottom: 8 },
   button: { minHeight: 48, minWidth: 48, maxWidth: '100%', paddingVertical: 8, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
-  buttonText: { fontFamily: 'Bokutachi', color: '#1900ff', fontSize: 25, lineHeight: 30, textAlign: 'center', flexShrink: 1 },
+  buttonText: { fontFamily: 'BokutachinoGothic', color: '#1900ff', fontSize: 25, lineHeight: 30, textAlign: 'center', flexShrink: 1 },
+  secondaryButtonText: { fontSize: 18, lineHeight: 24 },
   compactButton: { paddingVertical: 6, paddingHorizontal: 8 },
   dim: { opacity: 0.4 }, header: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
-  headerEnd: { width: 64 }, title: { flex: 1, fontFamily: 'Kazesawa', fontSize: 30, textAlign: 'center', color: '#000' },
+  headerEnd: { width: 64 }, title: { flex: 1, fontFamily: 'Kazesawa-Bold', fontSize: 30, textAlign: 'center', color: '#000' },
   compactHeader: { marginBottom: 4 },
   compactTitle: { fontSize: 24 },
   center: { flex: 1, justifyContent: 'space-evenly', alignItems: 'center', gap: 24, paddingVertical: 24 },
   compactCenter: { gap: 8, paddingVertical: 0 },
-  label: { fontFamily: 'Kazesawa', fontSize: 18, color: '#000', textAlign: 'center', flexShrink: 1 },
+  label: { fontFamily: 'Kazesawa-Bold', fontSize: 18, color: '#000', textAlign: 'center', flexShrink: 1 },
   countRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 32 },
   countField: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  countLabel: { fontFamily: 'Kazesawa', fontSize: 25 },
+  countLabel: { fontFamily: 'Kazesawa-Bold', fontSize: 25 },
   countInput: { width: 64, backgroundColor: '#fff', borderRadius: 4, borderWidth: 1, borderColor: '#aaa', fontSize: 26, textAlign: 'center', padding: 8, color: '#000' },
   gridArea: { flex: 1, minHeight: 0, gap: 8 }, gridWide: { flexDirection: 'row' },
   board: { flex: 1, minWidth: 0, minHeight: 0 }, resultBoard: { backgroundColor: '#fff' },
   gridControls: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 8 },
   sideControls: { width: 180, flexDirection: 'column', flexWrap: 'nowrap', justifyContent: 'space-evenly', gap: 2 },
-  hint: { fontFamily: 'Kazesawa', fontSize: 14, textAlign: 'center', flexShrink: 1 },
+  hint: { fontFamily: 'Kazesawa-Bold', fontSize: 14, textAlign: 'center', flexShrink: 1 },
   detailActions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', gap: 24 },
   footerActions: { flexDirection: 'row', justifyContent: 'center', gap: 12 },
   dimensionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
@@ -417,7 +430,7 @@ const styles = StyleSheet.create({
   switches: { gap: 20 }, toggle: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   names: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 24, paddingBottom: 24 },
   nameGroup: { flexGrow: 1, flexBasis: 280, gap: 8 }, nameRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  number: { width: 48, fontFamily: 'Kazesawa' },
+  number: { width: 48, fontFamily: 'Kazesawa-Bold' },
   nameInput: { flex: 1, minHeight: 44, borderWidth: 1, borderColor: '#aaa', borderRadius: 4, backgroundColor: '#fff', padding: 10, fontSize: 17, color: '#000' },
   spinner: { position: 'absolute', bottom: 8, right: 8 },
   migrationBanner: { backgroundColor: 'rgba(255,255,255,0.95)', borderRadius: 6, padding: 12, marginBottom: 12 },

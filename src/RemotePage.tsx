@@ -66,7 +66,7 @@ const styles = StyleSheet.create({
   toolbar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 12 },
   host: { color: '#555', fontSize: 12 },
   button: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 8 },
-  link: { fontFamily: 'Bokutachi', color: '#1900ff', fontSize: 17 },
+  link: { fontFamily: 'BokutachinoGothic', color: '#1900ff', fontSize: 17 },
   content: { flex: 1, minHeight: 0 },
   webview: { flex: 1 },
   loading: { position: 'absolute', top: 12, right: 12, padding: 8, backgroundColor: '#fff', borderRadius: 8 },

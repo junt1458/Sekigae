@@ -17,5 +17,5 @@ export function HomeVersion({ width, height }: { width: number; height: number }
 }
 
 const styles = StyleSheet.create({
-  version: { position: 'absolute', fontFamily: 'Kazesawa', fontSize: 18, color: '#000' },
+  version: { position: 'absolute', fontFamily: 'Kazesawa-Bold', fontSize: 18, color: '#000' },
 });
