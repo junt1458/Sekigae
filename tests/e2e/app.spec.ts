@@ -86,6 +86,13 @@ async function expectA4Preview(page: Page) {
       preview.x + preview.width <= frame.x + frame.width + 1 &&
       preview.y + preview.height <= frame.y + frame.height + 1;
   }).toBe(true);
+  const controls = page.getByRole('button', { name: /^(閉じる|この画像を写真に保存|この画像を共有)$/ });
+  await expect(controls).toHaveCount(2);
+  await expect.poll(() => controls.evaluateAll(elements => elements.every(element => {
+    const box = element.getBoundingClientRect();
+    return box.left >= 0 && box.right <= window.innerWidth &&
+      box.top >= 0 && box.bottom <= window.innerHeight && box.height >= 48;
+  }))).toBe(true);
 }
 
 async function expectSeatTextFits(scope: Locator) {
@@ -358,6 +365,9 @@ test('行・列を増減して抽選前に保存し、読込・A4出力へ反映
 
 test('ストア撮影の40人構成と色切替の識別子を維持する', async ({ page }) => {
   await page.goto('/');
+  // System-font metrics differ between CI and local Linux. Force more space
+  // for the guidance text so controls cannot rely on the narrower local font.
+  await page.addStyleTag({ content: '[data-testid="export-guidance"] { font-size: 18px !important; line-height: 28px !important; }' });
   await page.getByRole('button', { name: 'スタート', exact: true }).click();
   await page.getByLabel('男の人数').fill('20');
   await page.getByLabel('女の人数').fill('20');
@@ -378,6 +388,7 @@ test('ストア撮影の40人構成と色切替の識別子を維持する', asy
   await page.getByRole('button', { name: '写真に保存', exact: true }).click();
   await expect(page.getByTestId('export-preview').locator('path[fill="#0c9ee6"]')).toHaveCount(20);
   await expect(page.getByTestId('export-preview').locator('path[fill="#e76b76"]')).toHaveCount(20);
+  await expectA4Preview(page);
   await page.getByRole('button', { name: '閉じる', exact: true }).click();
   await page.getByRole('button', { name: '戻る', exact: true }).click();
   await expect(color).not.toBeChecked();

@@ -62,6 +62,7 @@ export function ResultExport({ settings, result, share, onClose }: {
     <DeviceSafeArea style={{ flex: 1, backgroundColor: '#fff' }}><View style={styles.dialog} accessibilityViewIsModal>
     <Text accessibilityRole="header" style={styles.title}>{share ? '共有する画像' : '保存する画像'}</Text>
     <View style={styles.body}>
+      <View style={styles.previewColumn}>
       <View testID="export-preview-area" style={styles.previewArea} onLayout={event => {
         const { width, height } = event.nativeEvent.layout;
         const { width: w, height: h } = fitExportPreview(width, height);
@@ -79,6 +80,10 @@ export function ResultExport({ settings, result, share, onClose }: {
           </View>
         </View>
       </View>
+      <Text testID="export-guidance" style={styles.hint}>A4横相当（3508×2480px）で席表を書き出します。</Text>
+      {status !== '' && <Text accessibilityLiveRegion="polite" role="status" style={styles.hint}>{status}</Text>}
+      {busy && <ActivityIndicator accessibilityLabel="画像を書き出し中" />}
+      </View>
       <View style={styles.options}>
         <View style={styles.colorOptions}>
           {([{ value: 'color', title: 'カラー' }, { value: 'monochrome', title: '白黒（枠と名前）' }] as const).map(option =>
@@ -94,16 +99,15 @@ export function ResultExport({ settings, result, share, onClose }: {
           disabled={busy} onPress={() => { setMode(option.mode); setStatus(''); }} style={styles.button}>
           <Text style={styles.link}>{mode === option.mode ? '● ' : '○ '}{option.title}</Text>
         </Pressable>)}
-        <Text style={styles.hint}>A4横相当（3508×2480px）で席表を書き出します。</Text>
-        <Text accessibilityLiveRegion="polite" role="status" style={styles.hint}>{status}</Text>
-        {busy && <ActivityIndicator accessibilityLabel="画像を書き出し中" />}
-        <Pressable accessibilityRole="button" disabled={busy || !size.width} onPress={() => void save()} style={styles.button}>
+      </View>
+    </View>
+    <View style={styles.footer}>
+        <Pressable accessibilityRole="button" disabled={busy || !size.width} onPress={() => void save()} style={[styles.button, styles.footerButton]}>
           <Text style={styles.link}>{share ? 'この画像を共有' : 'この画像を写真に保存'}</Text>
         </Pressable>
-        <Pressable accessibilityRole="button" disabled={busy} onPress={onClose} style={styles.button}>
+        <Pressable accessibilityRole="button" disabled={busy} onPress={onClose} style={[styles.button, styles.footerButton]}>
           <Text style={styles.link}>閉じる</Text>
         </Pressable>
-      </View>
     </View>
   </View></DeviceSafeArea></Modal>;
 }
@@ -112,10 +116,13 @@ const styles = StyleSheet.create({
   dialog: { width: '100%', height: '100%', backgroundColor: '#fff', padding: 8, gap: 8 },
   title: { fontFamily: 'Kazesawa-Bold', fontSize: 20, textAlign: 'center' },
   body: { flex: 1, minHeight: 0, flexDirection: 'row', gap: 8 },
+  previewColumn: { flex: 1, minWidth: 0, minHeight: 0, gap: 4 },
   previewArea: { flex: 1, minWidth: 0, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', backgroundColor: '#eee' },
   canvas: { backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
   options: { width: '40%', maxWidth: 300, justifyContent: 'space-evenly', gap: 4 },
   colorOptions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center' },
+  footer: { flexDirection: 'row', gap: 8 },
+  footerButton: { flex: 1, minHeight: 48 },
   button: { minHeight: 36, justifyContent: 'center', padding: 4 },
   link: { color: '#1900ff', fontFamily: 'BokutachinoGothic', fontSize: 16, textAlign: 'center' },
   hint: { fontSize: 12, textAlign: 'center', flexShrink: 1 },
