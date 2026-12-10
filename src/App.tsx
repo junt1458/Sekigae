@@ -8,7 +8,7 @@ import { useFonts } from 'expo-font';
 import { useAssets } from 'expo-asset';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { buildSavedData, createSettings, draw, fitGridToPeople, Gender, LIMIT, MAX_GRID_DIMENSION, nextSeatGender,
+import { createSettings, draw, fitGridToPeople, Gender, LIMIT, MAX_GRID_DIMENSION, nextSeatGender,
   resizeArrangement, seatAccepts, Settings, validate } from './model';
 import { deleteData, initializeStorage, loadData, saveData } from './storage';
 import { SeatGrid } from './SeatGrid';
@@ -22,6 +22,7 @@ import { HomeTitle } from './HomeTitle';
 import { MODAL_SUPPORTED_ORIENTATIONS } from './modalPolicy';
 import { observeKeyboardVisibility } from './keyboardVisibility';
 import { KeyboardDismissArea } from './KeyboardDismissArea';
+import { saveSnapshot } from './saveSnapshot';
 
 type Screen = 'home' | 'count' | 'layout' | 'gender' | 'details' | 'names' | 'fixed' | 'drawing' | 'result' | 'usage' | 'info';
 const titles: Record<Screen, string> = {
@@ -218,9 +219,7 @@ function Main() {
   }
   async function save() {
     await task(async () => {
-      const next = buildSavedData(settings, result);
-      await saveData(next);
-      setSettings(next.settings); setResult(next.result);
+      const next = await saveSnapshot(settings, result, saveData, setSettings, setResult);
       Alert.alert('完了', next.result ? '今回のデータを保存しました。次回は同じ席を避けて抽選します。' :
         '設定を保存しました。「前回のデータを読み込む」から再開できます。');
     });
