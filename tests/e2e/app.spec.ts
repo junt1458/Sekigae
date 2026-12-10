@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
+import { homeArtworkLayout } from '../../src/homeArtworkLayout';
 
 async function expectNoPageScroll(page: Page) {
   const bounds = await page.getByTestId('app-page').evaluate(element => ({
@@ -33,6 +34,9 @@ async function expectNoPageScroll(page: Page) {
     if (box) {
       expect(box.y).toBeGreaterThanOrEqual(-1);
       expect(box.y + box.height).toBeLessThanOrEqual(bounds.viewportHeight + 1);
+      if (!/^\d+行\d+列、/.test(await button.getAttribute('aria-label') ?? '')) {
+        expect(box.height).toBeGreaterThanOrEqual(48);
+      }
     }
   }
 }
@@ -55,6 +59,19 @@ test('人数・名前・固定席・抽選・回転・保存と復元', async ({
   await page.goto('/');
   await expect(page.getByRole('button', { name: 'スタート', exact: true })).toBeVisible();
   await expectNoPageScroll(page);
+  const viewportSize = page.viewportSize()!;
+  const board = homeArtworkLayout(viewportSize.width, viewportSize.height);
+  const title = page.getByTestId('home-title-text');
+  await expect(title).toHaveCSS('color', 'rgb(248, 248, 240)');
+  await expect(title).toHaveCSS('font-weight', '400');
+  const titleFrame = await page.getByTestId('home-blackboard-title').boundingBox();
+  expect(titleFrame!.x).toBeCloseTo(board.left, 0);
+  expect(titleFrame!.y).toBeCloseTo(board.top, 0);
+  const textFrame = await title.boundingBox();
+  expect(textFrame!.y).toBeGreaterThanOrEqual(titleFrame!.y - 1);
+  expect(textFrame!.y + textFrame!.height).toBeLessThanOrEqual(titleFrame!.y + titleFrame!.height + 1);
+  await expect(page.getByRole('button', { name: 'スタート', exact: true }).getByText('スタート', { exact: true }))
+    .toHaveCSS('font-size', '25px');
   const deleteButton = await page.getByRole('button', { name: 'データ削除', exact: true }).boundingBox();
   expect(deleteButton!.x + deleteButton!.width / 2).toBeLessThan(page.viewportSize()!.width / 2);
   await page.screenshot({ path: testInfo.outputPath('home.png') });

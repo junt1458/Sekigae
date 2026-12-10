@@ -18,6 +18,7 @@ import { APP_IMAGES, PRELOAD_IMAGES } from './images';
 import { DeviceRegionsProvider, DeviceSafeArea } from './DeviceSafeArea';
 import { ResultExport } from './ResultExport';
 import { HomeVersion } from './HomeVersion';
+import { HomeTitle } from './HomeTitle';
 import { MODAL_SUPPORTED_ORIENTATIONS } from './modalPolicy';
 
 type Screen = 'home' | 'count' | 'layout' | 'gender' | 'details' | 'names' | 'fixed' | 'drawing' | 'result' | 'usage' | 'info';
@@ -38,7 +39,7 @@ function Button({ title, onPress, disabled = false }: { title: string; onPress: 
   const compact = useContext(CompactContext);
   return <Pressable accessibilityRole="button" disabled={disabled} onPress={() => { Keyboard.dismiss(); onPress(); }}
     style={({ pressed }) => [styles.button, compact && styles.compactButton, (pressed || disabled) && styles.dim]}>
-    <Text style={[styles.buttonText, compact && styles.compactButtonText]}>{title}</Text>
+    <Text style={styles.buttonText}>{title}</Text>
   </Pressable>;
 }
 function Toggle({ label, value, onChange, testID }: { label: string; value: boolean; onChange: (v: boolean) => void; testID: string }) {
@@ -250,7 +251,7 @@ function Main() {
             <Button title="閉じる" onPress={() => setMigrationNotice(false)} />
           </View>}
           {screen === 'home' ? <>
-            <View style={styles.homeTitle}><Text style={[styles.hero, compact && styles.compactHero]}>席替え</Text></View>
+            <View style={styles.homeTitle} />
             <View style={styles.homeActions}>
               <Button title="使い方" onPress={() => setScreen('usage')} />
               <Button title="スタート" onPress={startNew} disabled={busy} />
@@ -357,6 +358,7 @@ function Main() {
         </View>
       </KeyboardAvoidingView>
     </DeviceSafeArea>
+    {screen === 'home' && <HomeTitle width={width} height={height} />}
     {screen === 'home' && <HomeVersion width={width} height={height} />}
     {exporting && result && <ResultExport settings={settings} result={result} share={exporting === 'share'}
       onClose={() => setExporting(null)} />}
@@ -386,14 +388,11 @@ const styles = StyleSheet.create({
   page: { flex: 1, minHeight: 0, padding: 8, width: '100%', alignSelf: 'center' },
   compactPage: { padding: 8 },
   homeTitle: { flex: 1, minHeight: 0, justifyContent: 'center', alignItems: 'center' },
-  hero: { fontFamily: 'Kazesawa', fontSize: 62, color: '#000' },
-  compactHero: { fontSize: 54 },
-  homeActions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-around', gap: 12, paddingVertical: 16 },
+  homeActions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-around', gap: 12, paddingVertical: 8 },
   delete: { alignItems: 'flex-start', paddingTop: 8, paddingLeft: 16, paddingBottom: 8 },
-  button: { minHeight: 44, paddingVertical: 10, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
-  buttonText: { fontFamily: 'Bokutachi', color: '#1900ff', fontSize: 21, textAlign: 'center' },
-  compactButton: { minHeight: 40, paddingVertical: 6, paddingHorizontal: 8 },
-  compactButtonText: { fontSize: 18 },
+  button: { minHeight: 48, minWidth: 48, maxWidth: '100%', paddingVertical: 8, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
+  buttonText: { fontFamily: 'Bokutachi', color: '#1900ff', fontSize: 25, lineHeight: 30, textAlign: 'center', flexShrink: 1 },
+  compactButton: { paddingVertical: 6, paddingHorizontal: 8 },
   dim: { opacity: 0.4 }, header: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
   headerEnd: { width: 64 }, title: { flex: 1, fontFamily: 'Kazesawa', fontSize: 30, textAlign: 'center', color: '#000' },
   compactHeader: { marginBottom: 4 },
@@ -408,12 +407,12 @@ const styles = StyleSheet.create({
   gridArea: { flex: 1, minHeight: 0, gap: 8 }, gridWide: { flexDirection: 'row' },
   board: { flex: 1, minWidth: 0, minHeight: 0 }, resultBoard: { backgroundColor: '#fff' },
   gridControls: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 8 },
-  sideControls: { width: 160, flexDirection: 'column', flexWrap: 'nowrap', justifyContent: 'space-evenly', gap: 4 },
+  sideControls: { width: 180, flexDirection: 'column', flexWrap: 'nowrap', justifyContent: 'space-evenly', gap: 2 },
   hint: { fontFamily: 'Kazesawa', fontSize: 14, textAlign: 'center', flexShrink: 1 },
   detailActions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', gap: 24 },
   footerActions: { flexDirection: 'row', justifyContent: 'center', gap: 12 },
   dimensionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
-  dimensionButton: { minWidth: 36, minHeight: 36, alignItems: 'center', justifyContent: 'center' },
+  dimensionButton: { minWidth: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
   compactDetailActions: { gap: 8 },
   switches: { gap: 20 }, toggle: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   names: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 24, paddingBottom: 24 },
