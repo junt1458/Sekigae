@@ -1,0 +1,5 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": { "modules": ["SekigaeLegacyStorageModule"] },
+  "android": { "modules": ["net.junki_t.sekigae.legacy.SekigaeLegacyStorageModule"] }
+}

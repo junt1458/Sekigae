@@ -9,12 +9,14 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "net.junki-t.SekigaeApp",
+      "buildNumber": "5",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
       }
     },
     "android": {
-      "package": "net.junki_t.sekigae"
+      "package": "net.junki_t.sekigae",
+      "versionCode": 2
     },
     "plugins": [
       "expo-font",
@@ -28,7 +30,8 @@
           ]
         }
       ],
-      "expo-sharing"
+      "expo-sharing",
+      "expo-status-bar"
     ]
   }
 }

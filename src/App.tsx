@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { ComponentRef } from 'react';
 import {
   ActivityIndicator, Alert, BackHandler, ImageBackground, KeyboardAvoidingView,
   Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput,
@@ -11,7 +12,7 @@ import { captureRef } from 'react-native-view-shot';
 import * as MediaLibrary from 'expo-media-library';
 import * as Sharing from 'expo-sharing';
 import { createSettings, draw, Gender, Settings, validate } from './model';
-import { deleteData, loadData, saveData } from './storage';
+import { deleteData, initializeStorage, loadData, saveData } from './storage';
 import { SeatGrid } from './SeatGrid';
 
 type Screen = 'home' | 'count' | 'layout' | 'gender' | 'details' | 'names' | 'fixed' | 'result' | 'usage' | 'info';
@@ -55,19 +56,44 @@ function Main() {
   const [result, setResult] = useState<(string | null)[] | null>(null);
   const [selectedSeat, setSelectedSeat] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
-  const capture = useRef<View>(null);
+  const [initializing, setInitializing] = useState(true);
+  const [migrationAttempt, setMigrationAttempt] = useState(0);
+  const [migrationError, setMigrationError] = useState<string | null>(null);
+  const [migrationNotice, setMigrationNotice] = useState(false);
+  const capture = useRef<ComponentRef<typeof View>>(null);
   const { width, height } = useWindowDimensions();
   const wide = width >= 700;
   const back = useCallback(() => {
-    if (busy) return true;
+    if (busy || initializing) return true;
     if (selectedSeat !== null) { setSelectedSeat(null); return true; }
     if (parents[screen]) { setScreen(parents[screen]!); return true; }
     return false;
-  }, [screen, selectedSeat, busy]);
+  }, [screen, selectedSeat, busy, initializing]);
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', back);
     return () => sub.remove();
   }, [back]);
+  useEffect(() => {
+    let active = true;
+    setInitializing(true);
+    setMigrationError(null);
+    initializeStorage().then(outcome => {
+      if (!active) return;
+      if (outcome.saved) {
+        const { settings: savedSettings, result: savedResult } = outcome.saved;
+        setSettings(savedSettings);
+        setResult(savedResult);
+        setMen(String(savedSettings.people.filter(p => p.gender === 'man').length));
+        setWomen(String(savedSettings.people.filter(p => p.gender === 'woman').length));
+      }
+      if (outcome.status === 'migrated') setMigrationNotice(true);
+    }).catch(error => {
+      if (active) setMigrationError(error instanceof Error ? error.message : '旧版データの移行に失敗しました。');
+    }).finally(() => {
+      if (active) setInitializing(false);
+    });
+    return () => { active = false; };
+  }, [migrationAttempt]);
 
   async function task(action: () => Promise<void>) {
     if (busy) return;
@@ -112,7 +138,8 @@ function Main() {
         { text: 'いいえ', style: 'cancel' },
         { text: '削除', style: 'destructive', onPress: () => void task(async () => {
           await deleteData(); setSettings(createSettings(10, 10)); setResult(null);
-          setMen('10'); setWomen('10'); Alert.alert('完了', '削除しました。');
+          setMen('10'); setWomen('10'); setMigrationNotice(false); setMigrationError(null);
+          Alert.alert('完了', '削除しました。');
         }) },
       ]) },
     ]);
@@ -151,11 +178,24 @@ function Main() {
     } else if (screen === 'fixed') setSelectedSeat(i);
   }
 
+  if (initializing) return <View style={styles.loading}>
+    <ActivityIndicator accessibilityLabel="保存データを確認中" />
+    <Text style={styles.hint}>保存データを確認しています…</Text>
+  </View>;
+
   return <ImageBackground source={require('../assets/background.jpg')} resizeMode="cover" style={styles.background}>
     <StatusBar hidden />
     <SafeAreaView style={styles.safe}>
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={[styles.page, { minHeight: height - 40 }]} keyboardShouldPersistTaps="handled">
+          {migrationError && <View style={styles.migrationBanner}>
+            <Text accessibilityRole="alert" style={styles.hint}>{migrationError}{'\n'}旧データは変更していません。</Text>
+            <Button title="移行を再試行" onPress={() => setMigrationAttempt(n => n + 1)} disabled={busy} />
+          </View>}
+          {migrationNotice && screen === 'home' && <View style={styles.migrationBanner}>
+            <Text style={styles.hint}>旧版の保存データを引き継ぎました。</Text>
+            <Button title="閉じる" onPress={() => setMigrationNotice(false)} />
+          </View>}
           {screen === 'home' ? <>
             <Text style={styles.version}>Ver 2.0.0</Text>
             <View style={styles.homeTitle}><Text style={styles.hero}>席替え</Text></View>
@@ -242,7 +282,7 @@ function Main() {
             {(screen === 'usage' || screen === 'info') && <View style={styles.prose}>
               <Text style={styles.body}>{screen === 'usage'
                 ? '① 人数を入力します（合計1〜48人）。\n\n② 机をタップして、人数分の席を選びます。\n\n③ 席をタップして男女の配置を設定します。\n\n④ 必要に応じて名前や席固定、色分け、名前の回転を設定します。\n\n⑤「抽選」で席替え。「もう一度」で再抽選できます。\n\n⑥「データを保存」で設定と結果を保存します。「前回のデータを読み込む」で復元できます。前回と同じ席は、可能な限り避けて抽選します（固定席を除く）。\n\n⑦ 結果は写真に保存したり、共有できます。'
-                : '席替え Ver 2.0.0\n\niOS / Android 共通版\n\n従来の背景・机・フォントを引き継いでいます。縦画面・横画面・タブレットの画面サイズに合わせて配置が変わります。\n\n設定はこの端末内に保存されます。旧ネイティブ版のデータの自動移行には対応していません。\n\n旧版のお知らせページには接続せず、この画面はオフラインで表示します。'}</Text>
+                : '席替え Ver 2.0.0\n\niOS / Android 共通版\n\n従来の背景・机・フォントを引き継いでいます。縦画面・横画面・タブレットの画面サイズに合わせて配置が変わります。\n\n設定はこの端末内に保存されます。旧版から更新した場合、保存されている人数・名前・席配置・設定を初回起動時に引き継ぎます。旧版で保存されなかった固定席・抽選結果は復元できません。\n\n旧版のお知らせページには接続せず、この画面はオフラインで表示します。'}</Text>
             </View>}
           </>}
           {busy && <ActivityIndicator accessibilityLabel="処理中" style={styles.spinner} />}
@@ -298,6 +338,7 @@ const styles = StyleSheet.create({
   nameInput: { flex: 1, minHeight: 44, borderWidth: 1, borderColor: '#aaa', borderRadius: 4, backgroundColor: '#fff', padding: 10, fontSize: 17, color: '#000' },
   prose: { padding: 20, backgroundColor: 'rgba(255,255,255,0.85)', borderRadius: 6 },
   body: { fontSize: 18, lineHeight: 30, color: '#000' }, spinner: { padding: 8 },
+  migrationBanner: { backgroundColor: 'rgba(255,255,255,0.95)', borderRadius: 6, padding: 12, marginBottom: 12 },
   scrim: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', alignItems: 'center', padding: 24 },
   dialog: { width: '100%', maxWidth: 480, maxHeight: '85%', padding: 20, backgroundColor: '#fff', borderRadius: 12, gap: 12 },
 });

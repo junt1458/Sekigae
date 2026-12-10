@@ -13,6 +13,7 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npx expo install --check
+      - run: npm run check:native-modules
       - run: npx expo export --platform all
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e

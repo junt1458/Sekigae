@@ -1,0 +1,7 @@
+{
+  "name": "sekigae-legacy-storage",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Read-only access to the original Sekigae preferences",
+  "license": "UNLICENSED"
+}
